@@ -231,30 +231,31 @@ class Engine:
         """경로를 '도로 이름이 바뀌는 곳'마다 끊어 안내 문장 목록으로"""
         L = self.L
         idx = [i for i in route.links if not self.internal[i]] or list(route.links)
-        steps = []                       # [도로명, 길이, 최고 위험등급, 첫 LINK, 끝 LINK]
+        steps = []                       # [도로명, 길이, 최고 위험등급, 첫 LINK, 끝 LINK, LINK 목록]
         for i in idx:
             name = L.at[i, 'ROAD_NAME']
             if steps and steps[-1][0] == name:
-                s = steps[-1]; s[1] += L.at[i, 'LENGTH']; s[2] = max(s[2], L.at[i, 'risk_grade']); s[4] = i
+                s = steps[-1]; s[1] += L.at[i, 'LENGTH']; s[2] = max(s[2], L.at[i, 'risk_grade']); s[4] = i; s[5].append(i)
             else:
-                steps.append([name, float(L.at[i, 'LENGTH']), int(L.at[i, 'risk_grade']), i, i])
+                steps.append([name, float(L.at[i, 'LENGTH']), int(L.at[i, 'risk_grade']), i, i, [i]])
         # 아주 짧은 구간(교차로 앞뒤 조각)은 앞 구간에 붙임
         merged = []
         for s in steps:
             if merged and s[1] < min_step_m and s is not steps[-1]:
-                m = merged[-1]; m[1] += s[1]; m[2] = max(m[2], s[2]); m[4] = s[4]
+                m = merged[-1]; m[1] += s[1]; m[2] = max(m[2], s[2]); m[4] = s[4]; m[5] += s[5]
             else:
                 merged.append(s)
         out = []
-        for k, (name, length, grade, first, last) in enumerate(merged):
+        for k, (name, length, grade, first, last, links) in enumerate(merged):
             if k == 0:
-                act = '출발해서'
+                w, act = '출발', '출발해서'
             else:
                 d = (self.h_start[first] - self.h_end[merged[k-1][4]] + 540) % 360 - 180
                 w = self._turn_word(d)
                 act = {'직진': '직진해서', 'U턴': 'U턴해서'}.get(w, f'{w} 꺾어' if w.endswith('살짝') else f'{w}해서')
             road = name if name != '이름 없는 도로' else '골목길'
-            out.append({'text': f'{act} {road} 따라', 'meters': round(length), 'grade': int(grade)})
+            out.append({'text': f'{act} {road} 따라', 'act': act, 'turn': w, 'road': road,
+                        'meters': round(length), 'grade': int(grade), 'links': links})
         return out
 
     def eta_speeds(self, route):

@@ -10,6 +10,7 @@
 import html
 import math
 import os
+import time
 
 import folium
 import pandas as pd
@@ -43,6 +44,10 @@ MODES = {
     'avoid':   {'label': ':material/shield: 위험을 더 피하는 길', 'lam': 1.5,
                 'desc': '조금 더 돌아가도 위험을 더 피함'},
 }
+MAP_H = 560                               # 지도 높이(px). 가로형 화면(약 1280×720 이상)에 맞춤
+PANEL_H = 610                             # 오른쪽 결과 패널 높이(px). 넘치면 패널 안에서만 스크롤
+AUTOPLAY_SEC = 3                          # 차례대로 안내 '자동 재생' 간격(초)
+NOW_COLOR = '#F59E0B'                     # 지금 안내 중인 구간 색
 DEFAULT_MODE = 'balance'                  # 처음 화면에서 선택돼 있는 경로 종류
 # 위험등급 색 (평가 대상 LINK 위험점수 5분위)
 GRADES = {1: ('매우 낮음', '#7CC243'), 2: ('낮음', '#B9D63A'), 3: ('보통', '#F2CE2E'),
@@ -72,6 +77,7 @@ I_SHIELD = ('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 
 I_SHIELD_CHECK = I_SHIELD + '<path d="m9 12 2 2 4-4"/>'
 I_ALERT = ('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>'
            '<path d="M12 9v4"/><path d="M12 17h.01"/>')
+I_CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 I_PIN = '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>'
 
 
@@ -192,6 +198,62 @@ ul.lim { margin:.2rem 0 0 1.1rem; padding:0; } ul.lim li { font-size:.92rem; mar
 .drow:last-child { border-bottom:none; }
 .d-txt { flex:1; font-size:1rem; line-height:1.45; } .d-m { font-weight:700; white-space:nowrap; }
 .d-warn { display:inline-block; font-size:.75rem; font-weight:700; color:#9B1C1C; background:#FDECEC; border-radius:6px; padding:.02rem .4rem; margin-left:.3rem; }
+/* ===== 가로형 앱 화면 (차량용 가로 화면 기준) ===== */
+header[data-testid="stHeader"] { display:none; }
+.block-container, [data-testid="stMainBlockContainer"] { max-width:100% !important; padding:.7rem 1.4rem .4rem !important; }
+.stApp { background:#F2F4F7; }
+.brand { display:flex; gap:.6rem; align-items:center; }
+.b-name { font-size:1.35rem; } .b-sub { font-size:.74rem; }
+.st-key-page div[role="radiogroup"] label { padding:.3rem 1.1rem !important; }
+.b-team { text-align:right; font-size:.8rem; } .badge { display:inline-block; margin-left:.4rem; }
+.st-key-page { display:flex; justify-content:center; }
+.st-key-panel_in, .st-key-panel_res { background:#fff; border-radius:20px; padding:1rem 1.1rem !important; }
+.st-key-panel_in [data-testid="stVerticalBlock"], .st-key-panel_res [data-testid="stVerticalBlock"] { gap:.7rem; }
+.p-title { font-size:1.55rem; font-weight:800; letter-spacing:-.02em; margin-bottom:.1rem; }
+.p-sub { font-size:1rem; font-weight:700; margin:.5rem 0 -.2rem; color:#3D434C; }
+.st-key-panel_in label p { font-size:.92rem; font-weight:600; color:#5B6270; }
+.st-key-panel_in div[data-baseweb="select"] > div { min-height:3.1rem; font-size:1.1rem; background:#F6F7F9; border-radius:12px; }
+.st-key-sel_o div[data-baseweb="select"] > div { border-left:6px solid #1F5FBF; }
+.st-key-sel_d div[data-baseweb="select"] > div { border-left:6px solid #C8342F; }
+.st-key-mode div[role="radiogroup"] { grid-template-columns:1fr !important; gap:.45rem; }
+.st-key-mode div[role="radiogroup"] label { padding:.55rem .8rem; }
+.st-key-mode label p { font-size:1.02rem; }
+.st-key-mode [data-testid="stCaptionContainer"] p { font-size:.82rem; }
+iframe[title="streamlit_folium.st_folium"] { border-radius:20px; }
+.legend { margin:0; font-size:.85rem; }
+.hero { padding:1rem 1.1rem; margin-bottom:0; }
+.h-tag.gray { background:#5F636B; }
+.h-title { font-size:1.35rem; }
+.h-big { font-size:2.6rem; }
+.h-big span { display:block; margin:0; font-size:1.05rem; }
+.h-live { font-size:.8rem; color:#5B6270; margin-top:.15rem; }
+.fact { align-items:center; font-size:1.02rem; } .fact svg { flex:none; }
+.routes { margin-bottom:0; }
+.rt-time { font-size:1.7rem; } .rt-meta { font-size:.85rem; line-height:1.45; } .rt-meta .bad { color:#B42318; font-weight:600; }
+.card { margin-bottom:0; }
+.g-title { font-size:1.2rem; font-weight:800; margin-bottom:.7rem; }
+.guide .step { font-size:1rem; }
+.now { background:#111827; color:#fff; border-radius:18px; padding:.9rem 1.1rem; }
+.n-top { display:flex; justify-content:space-between; font-size:.82rem; color:#9CA3AF; font-weight:600; }
+.n-main { display:flex; gap:.9rem; align-items:center; margin:.4rem 0 .5rem; }
+.n-arrow { flex:none; width:3.6rem; height:3.6rem; border-radius:14px; background:#F59E0B; color:#111827;
+           font-size:2.2rem; font-weight:800; display:flex; align-items:center; justify-content:center; }
+.n-act { font-size:1rem; color:#D1D5DB; } .n-road { font-size:1.6rem; font-weight:800; letter-spacing:-.02em; line-height:1.2; }
+.n-m { font-size:1.05rem; font-weight:700; color:#FCD34D; margin-top:.1rem; }
+.n-warn { display:inline-block; font-size:.75rem; color:#fff; background:#B42318; border-radius:6px; padding:.05rem .45rem; margin-left:.35rem; vertical-align:middle; }
+.n-next { border-top:1px solid #374151; padding-top:.45rem; font-size:.9rem; color:#D1D5DB; }
+.drow.on { background:#FFF7E6; border-radius:8px; }
+.st-key-g_start button { min-height:3.4rem; }
+.h-big span { letter-spacing:0; }
+.st-key-mode div[role="radiogroup"] { width:100%; } .st-key-mode div[role="radiogroup"] label { width:100%; box-sizing:border-box; }
+.st-key-panel_in .stButton, .st-key-panel_res .stButton { width:100%; }
+.st-key-panel_in .stButton button p, .st-key-panel_res .stButton button p { font-size:.95rem; white-space:nowrap; }
+.st-key-panel_in .stButton button, .st-key-panel_res .stButton button { padding:.3rem .5rem; }
+.st-key-g_start button p { font-size:1.1rem !important; }
+.mini { display:flex; justify-content:space-between; align-items:center; gap:.6rem; background:#F3F7FE; border-radius:14px; padding:.6rem .9rem; }
+.mini b { font-size:1.3rem; white-space:nowrap; } .mini span { font-size:.85rem; color:#3D434C; line-height:1.35; white-space:nowrap; }
+.st-key-mode, .st-key-mode > div { width:100% !important; }
+.foot { text-align:center; font-size:.72rem; color:#8A9099; margin-top:.3rem; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -318,7 +380,8 @@ ss = st.session_state
 for k, v in {'o': None, 'o_label': None, 'o_name': None, 'd': None, 'd_label': None, 'd_name': None,
              'last_click': None, 'msg': None, 'fac_cat': None,
              'page': '경로 추천', 'show_risk': False,
-             'lam_custom': False, 'lam_val': MODES['balance']['lam']}.items():
+             'lam_custom': False, 'lam_val': MODES['balance']['lam'],
+             'step': 0, 'autoplay': False, 'step_t': 0.0}.items():
     ss.setdefault(k, v)
 # 검색 상자는 화면 상태(o/d)를 그대로 보여 줌 (지도 클릭·생활시설·바꾸기와 항상 맞게)
 for w in 'od':
@@ -371,11 +434,13 @@ def place_name(which):
 
 
 # ---------- 공통 머리말 + 탭 ----------
-st.markdown(f'<div class="hdr"><div class="brand">{icon(I_SHIELD_CHECK, 36, BLUE)}<div>'
-            f'<div class="b-name">{esc(SERVICE_NAME)}</div><div class="b-sub">{esc(SERVICE_SUB)}</div></div></div>'
-            f'<div class="b-team">{esc(TEAM)}<span class="badge">초안 {APP_VERSION} · 연구용</span></div></div>',
+h1, h2, h3 = st.columns([1.25, 2, 1.1], vertical_alignment='center')
+h1.markdown(f'<div class="brand">{icon(I_SHIELD_CHECK, 34, BLUE)}<div>'
+            f'<div class="b-name">{esc(SERVICE_NAME)}</div><div class="b-sub">{esc(SERVICE_SUB)}</div></div></div>',
             unsafe_allow_html=True)
-st.radio('화면', ['경로 추천', '위험지도', '연구 결과'], key='page', horizontal=True, label_visibility='collapsed')
+h2.radio('화면', ['경로 추천', '위험지도', '연구 결과'], key='page', horizontal=True, label_visibility='collapsed')
+h3.markdown(f'<div class="b-team">{esc(TEAM)}<span class="badge">초안 {APP_VERSION} · 연구용</span></div>',
+            unsafe_allow_html=True)
 
 
 # =====================================================================
@@ -400,7 +465,8 @@ def place_marker(m, latlon, text, color):
               f'font-family:Pretendard,Malgun Gothic,sans-serif">{esc(text)}</div>'))).add_to(m)
 
 
-def route_map(res, near):
+def route_map(res, near, step=None):
+    """step: 지금 안내 중인 단계(dict) → 그 구간을 강조하고 지도를 그쪽으로 옮김"""
     m = base_map()
     if ss.show_risk:
         folium.GeoJson(risk_fc(E, (4, 5), False, True), name='위험도로',
@@ -421,9 +487,18 @@ def route_map(res, near):
         folium.PolyLine(s.coords, color='white', weight=12, opacity=0.9).add_to(m)
         folium.PolyLine(s.coords, color=BLUE, weight=7, opacity=0.95,
                         tooltip='가까운 길' if near else '안전경로 (추천)').add_to(m)
-        pts = p.coords + s.coords
+        if step:                                         # 지금 안내 중인 구간
+            seg = [pt for i in step['links'] for pt in E.L.latlon.iat[i]]
+            folium.PolyLine(seg, color=NOW_COLOR, weight=14, opacity=0.9).add_to(m)
+            folium.CircleMarker(seg[0], radius=9, color='white', weight=3, fill=True, fill_color='#111827',
+                                fill_opacity=1, tooltip='지금 여기').add_to(m)
+            pts = seg
+            pad = (70, 70)
+        else:
+            pts = p.coords + s.coords
+            pad = (30, 30)
         m.fit_bounds([[min(a for a, _ in pts), min(b for _, b in pts)],
-                      [max(a for a, _ in pts), max(b for _, b in pts)]], padding=(30, 30))
+                      [max(a for a, _ in pts), max(b for _, b in pts)]], padding=pad, max_zoom=17)
     for which, label, color in [('o', '출발', BLUE), ('d', '도착', '#C8342F')]:
         if ss[which] is not None:
             place_marker(m, E.node_latlon(ss[which]), f'{label} · {place_name(which)}', color)
@@ -440,26 +515,6 @@ def road_rows(groups, limit=5):
     return out
 
 
-def reason_card(groups):
-    if groups:
-        head, sub = '가장 짧은 길의 위험한 도로를 피했어요', '가장 짧은 길에는 있지만 이 경로에서는 빠진 4·5등급 도로'
-    else:
-        head, sub = '더 피할 고위험 도로가 없어요', '일반경로와 비교해 빠진 4·5등급 구간이 없습니다'
-    body = f'<div class="sep"></div>{road_rows(groups, limit=3)}' if groups else ''
-    return (f'<div class="card"><div class="c-title">이 경로를 추천하는 이유</div>'
-            f'<div class="reason">{icon(I_SHIELD_CHECK, 30, GREEN)}<div><div class="re-head">{head}</div>'
-            f'<div class="muted">{sub}</div></div></div>{body}</div>')
-
-
-def caution_card(groups, title):
-    if groups:
-        body = road_rows(groups, limit=3)
-    else:
-        body = '<div class="muted">사고 위험이 높은 도로(4·5등급)를 지나지 않습니다.</div>'
-    return (f'<div class="card"><div class="c-title" style="display:flex;gap:.4rem;align-items:center">'
-            f'{icon(I_ALERT, 22, AMBER)}{title}</div>{body}</div>')
-
-
 def nz(x):
     """음수·-0.0을 0으로 (화면에 -0% 가 나오지 않게)"""
     return x if x > 0 else 0.0
@@ -469,19 +524,8 @@ def mins(x):
     return f'{max(1, round(x))}분'
 
 
-def directions_card(route, dest):
-    steps = E.directions(route)
-    rows = ''
-    for i, stp in enumerate(steps, 1):
-        m = stp['meters']
-        dist = f'{m / 1000:.1f} km' if m >= 1000 else f'{m:,} m'
-        warn = '<span class="d-warn">조심</span>' if stp['grade'] >= 5 else ''
-        rows += (f'<div class="drow"><span class="num">{i}</span><div class="d-txt">{esc(stp["text"])} '
-                 f'<span class="d-m">{dist}</span>{warn}</div></div>')
-    rows += (f'<div class="drow"><span class="num" style="background:#C8342F">{len(steps) + 1}</span>'
-             f'<div class="d-txt"><b>도착 · {esc(dest)}</b></div></div>')
-    return (f'<div class="card"><div class="c-title">차례대로 안내</div><div class="dir">{rows}</div>'
-            f'<div class="muted" style="margin-top:.4rem">조심 = 사고 위험이 매우 높은(5등급) 구간이 있는 도로</div></div>')
+def dist_txt(m):
+    return f'{m / 1000:.1f} km' if m >= 1000 else f'{m:,.0f} m'
 
 
 def kpi(label, value, sub='', cls=''):
@@ -489,40 +533,89 @@ def kpi(label, value, sub='', cls=''):
             f'<div class="k-sub">{sub}</div></div>')
 
 
-NOTICE = (f'<div class="notice">{icon(I_ALERT, 22, AMBER)}<div><b>연구용 경로 추천 프로토타입</b><br>'
-          '회전제한(ITS TURNINFO)은 반영하지만, 경로 계산에는 실시간 교통과 신호 대기를 반영하지 않습니다. '
-          '예상 시간은 서울시 실시간 도로소통정보를 받을 수 있으면 반영하고, 아니면 제한속도 기반 대략값입니다. '
-          '실제 주행 안내용으로 사용할 수 없습니다.</div></div>')
+# ---------- 차례대로 안내 ----------
+TURN_ARROW = {'출발': '●', '직진': '↑', '좌회전': '↰', '우회전': '↱', 'U턴': '↶',
+              '왼쪽으로 살짝': '↖', '오른쪽으로 살짝': '↗'}
+
+
+def now_card(steps, k, dest):
+    """k: 1부터. 지금 단계를 크게, 다음 단계를 작게"""
+    st_ = steps[k - 1]
+    warn = '<span class="n-warn">조심 · 사고 위험 높은 도로</span>' if st_['grade'] >= 5 else ''
+    nxt = (f'다음 · {esc(steps[k]["act"])} {esc(steps[k]["road"])}' if k < len(steps)
+           else f'다음 · 도착 ({esc(dest)})')
+    return (f'<div class="now"><div class="n-top"><span>지금 안내</span><span>{k} / {len(steps)}</span></div>'
+            f'<div class="n-main"><div class="n-arrow">{TURN_ARROW.get(st_["turn"], "↑")}</div>'
+            f'<div><div class="n-act">{esc(st_["act"])}</div><div class="n-road">{esc(st_["road"])}</div>'
+            f'<div class="n-m">{dist_txt(st_["meters"])} 가기 {warn}</div></div></div>'
+            f'<div class="n-next">{nxt}</div></div>')
+
+
+def steps_list(steps, k, dest):
+    rows = ''
+    for i, stp in enumerate(steps, 1):
+        warn = '<span class="d-warn">조심</span>' if stp['grade'] >= 5 else ''
+        on = ' on' if i == k else ''
+        rows += (f'<div class="drow{on}"><span class="num">{i}</span><div class="d-txt">{esc(stp["text"])} '
+                 f'<span class="d-m">{dist_txt(stp["meters"])}</span>{warn}</div></div>')
+    rows += (f'<div class="drow"><span class="num" style="background:#C8342F">{len(steps) + 1}</span>'
+             f'<div class="d-txt"><b>도착 · {esc(dest)}</b></div></div>')
+    return f'<div class="dir">{rows}</div>'
+
+
+def step_go(n, total):
+    ss.step = max(0, min(total, n))
+    if ss.step == 0 or ss.step == total:
+        ss.autoplay = False
+    ss.step_t = time.time()
+
+
+def toggle_play(total):
+    ss.autoplay = not ss.autoplay
+    if ss.autoplay and (ss.step == 0 or ss.step >= total):
+        ss.step = 1
+    ss.step_t = time.time()
+
+
+def guide_block(steps, dest):
+    """차례대로 안내: 시작 전엔 버튼, 시작 후엔 '지금 안내' 카드 + 이전/다음/자동"""
+    total = len(steps)
+    k = ss.step
+    if k == 0:
+        st.button(f'안내 시작  ·  {total}단계', icon=':material/navigation:', type='primary',
+                  key='g_start', on_click=step_go, args=(1, total), width='stretch')
+    else:
+        st.markdown(now_card(steps, k, dest), unsafe_allow_html=True)
+        b1, b2, b3 = st.columns([1, 1, 1.15])
+        b1.button('이전', icon=':material/chevron_left:', key='g_prev', on_click=step_go, args=(k - 1, total),
+                  disabled=k <= 1, width='stretch')
+        b2.button('다음', icon=':material/chevron_right:', key='g_next', on_click=step_go, args=(k + 1, total),
+                  disabled=k >= total, width='stretch')
+        b3.button('멈춤' if ss.autoplay else '자동', icon=':material/pause:' if ss.autoplay else ':material/play_arrow:',
+                  key='g_play', on_click=toggle_play, args=(total,), width='stretch')
+        st.button('전체 경로 보기', icon=':material/zoom_out_map:', key='g_all', on_click=step_go, args=(0, total), width='stretch')
+    with st.expander(f'전체 안내 목록 ({total}단계)'):
+        st.markdown(steps_list(steps, k, dest), unsafe_allow_html=True)
+
+
+def caution_block(groups, title):
+    if groups:
+        body = road_rows(groups, limit=3)
+    else:
+        body = '<div class="muted">사고 위험이 높은 도로(4·5등급)를 지나지 않아요.</div>'
+    return (f'<div class="card"><div class="c-title" style="display:flex;gap:.4rem;align-items:center">'
+            f'{icon(I_ALERT, 22, AMBER)}{title}</div>{body}</div>')
 
 
 def start_panel():
-    st.markdown('<div class="card"><div class="c-title">출발지와 도착지를 정해 주세요</div><div class="steps">'
-                '<div class="step"><span class="num">1</span><span>위 칸에 장소나 도로 이름을 입력해 고르기</span></div>'
-                '<div class="step"><span class="num">2</span><span>지도에서 출발지 → 도착지 순서로 누르기</span></div>'
-                '<div class="step"><span class="num">3</span><span>아래 주요 생활시설에서 고르기</span></div>'
+    st.markdown('<div class="card guide"><div class="g-title">출발지와 도착지를 정해 주세요</div><div class="steps">'
+                '<div class="step"><span class="num">1</span><span>왼쪽 칸에 장소·도로 이름을 입력해 고르기</span></div>'
+                '<div class="step"><span class="num">2</span><span>지도에서 출발 → 도착 순서로 누르기</span></div>'
+                '<div class="step"><span class="num">3</span><span>왼쪽 <b>자주 가는 곳</b>에서 병원·시장 고르기</span></div>'
                 '</div></div>', unsafe_allow_html=True)
-    with st.container(border=True):
-        target = '도착지' if ss.d is None else '출발지'
-        st.markdown(f'<div class="c-title">주요 생활시설 찾기</div>'
-                    f'<div class="muted" style="margin:-.4rem 0 .5rem">고른 곳이 <b>{target}</b>로 정해집니다</div>',
-                    unsafe_allow_html=True)
-        for cat, label, ic in FAC_TYPES:
-            n = int((FAC['종류'] == cat).sum())
-            if n == 0:
-                continue
-            st.button(f'{label}  ·  {n}곳', icon=ic, key=f'cat_{cat}', on_click=open_cat, args=(cat,),
-                      type='primary' if ss.fac_cat == cat else 'secondary')
-            if ss.fac_cat == cat:
-                sub = FAC[FAC['종류'] == cat].sort_values('이름')
-                opts = [f'[{cat}] {r.이름}' for r in sub.itertuples() if f'[{cat}] {r.이름}' in ITEM_BY_LABEL]
-                detail = {f'[{cat}] {r.이름}': r.세부 for r in sub.itertuples()}
-                st.selectbox(f'{label} 고르기', opts, index=None, key='fac_pick', on_change=on_fac_pick,
-                             placeholder='이름을 눌러 고르세요', label_visibility='collapsed',
-                             format_func=lambda lab: f'{short(lab)}  ({detail.get(lab, "")})')
-        st.caption('동대문구 안에서 도로와 연결되는 시설만 보여 줍니다 (병원·전통시장·장기요양기관 공공데이터).')
 
 
-def results_panel(res, lam, near):
+def results_panel(res, near, steps):
     if ss.msg:
         st.warning(ss.msg)
     if res is None:
@@ -533,66 +626,81 @@ def results_panel(res, lam, near):
         start_panel()
         return
     p, s = res['plain'], res['safe']
+    dest = place_name('d')
     if near:
         ((tp_, live_p),) = route_minutes(p)
         alt = E.compare(ss.o, ss.d, MODES['balance']['lam']) if not ss.lam_custom else None
         hint = ''
-        if alt and 'error' not in alt and alt['risk_cut_pct'] >= 1:
+        if alt and 'error' not in alt and nz(alt['high_cut']) >= 1:
             hint = (f'<div class="hint">💡 <b>균형 잡힌 길</b>을 고르면 사고 위험이 매우 높은 구간을 '
-                    f'<b>{nz(alt["high_cut"]):.0f}곳</b> 피할 수 있어요 (+{nz(alt["safe"].dist_m - p.dist_m):,.0f} m).</div>')
-        st.markdown(f'<div class="card"><div class="c-title">가까운 길 안내</div>'
-                    f'<div class="headline">가장 짧은 길로 안내합니다.</div><div class="kpis">'
-                    + kpi('예상 시간', f'약 {mins(tp_)}', f'{p.dist_m / 1000:.1f} km · 도착 {arrive_at(tp_)}'
-                          + (' · 실시간 반영' if live_p > 0 else ' · 대략값'), 'blue')
-                    + kpi('위험 구간 (5등급)', f'{p.high}곳', f'누적 위험점수 {p.risk:.2f}')
-                    + f'</div>{hint}</div>', unsafe_allow_html=True)
-        st.markdown(caution_card(res['caution'], '이 경로에서 조심할 곳'), unsafe_allow_html=True)
-        st.markdown(directions_card(p, place_name('d')), unsafe_allow_html=True)
+                    f'<b>{nz(alt["high_cut"]):.0f}곳</b> 피할 수 있어요</div>')
+        if ss.step:                                     # 안내 중: 지금 안내를 맨 위
+            guide_block(steps, dest)
+            st.markdown(f'<div class="mini"><span>가까운 길<br>도착 {arrive_at(tp_)}</span>'
+                        f'<b>약 {mins(tp_)} · {dist_txt(p.dist_m)}</b></div>', unsafe_allow_html=True)
+            st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
+            return
+        st.markdown(f'<div class="hero near"><span class="h-tag gray">가까운 길</span>'
+                    f'<div class="h-title">가장 짧은 길로 안내해요</div>'
+                    f'<div class="h-big">약 {mins(tp_)}<span>{dist_txt(p.dist_m)} · 도착 {arrive_at(tp_)}</span></div>'
+                    f'<div class="h-live">{live_label(live_p)}</div>{hint}</div>', unsafe_allow_html=True)
+        guide_block(steps, dest)
+        st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
+        return
+
+    cut = nz(res['risk_cut_pct'])
+    same = cut < 0.05
+    (t_s, live_s), (t_p, _) = route_minutes(s, p)
+    extra_m, extra_t = s.dist_m - p.dist_m, round(t_s - t_p)
+    n_avoid = nz(res['high_cut'])                      # 피한 5등급(매우 위험) 구간 수
+    if same:
+        tag, title = '안전경로', '가장 짧은 길이 가장 안전한 길이에요'
     else:
-        cut = nz(res['risk_cut_pct'])
-        same = cut < 0.05
-        (t_s, live_s), (t_p, _) = route_minutes(s, p)
-        extra_m, extra_t = s.dist_m - p.dist_m, round(t_s - t_p)
-        n_avoid = nz(res['high_cut'])                      # 피한 5등급(매우 위험) 구간 수
-        if same:
-            tag, title = '안전경로', '가장 짧은 길이 가장 안전한 길이에요'
-        else:
-            tag, title = '안전경로 우선', '사고 위험이 낮은 길로 안내해요'
-        if same or abs(extra_m) < 50:
-            f_time = '가장 짧은 길과 같은 길이에요' if same else '가장 짧은 길과 거리가 거의 같아요'
-        elif extra_t >= 1:
-            f_time = f'가장 짧은 길보다 <b>약 {extra_t}분</b> 더 걸려요 <span class="q">(+{nz(extra_m):,.0f} m)</span>'
-        elif extra_t <= -1:
-            f_time = f'가장 짧은 길보다 오히려 <b>약 {-extra_t}분</b> 빨라요 <span class="q">(+{nz(extra_m):,.0f} m)</span>'
-        else:
-            f_time = f'가장 짧은 길과 시간은 거의 같아요 <span class="q">(+{nz(extra_m):,.0f} m)</span>'
-        f_risk = (f'사고 위험이 매우 높은 구간 <b>{n_avoid:.0f}곳</b>을 피해요' if n_avoid
-                  else '피할 수 있는 위험 구간은 없어요')
-        facts = (f'<div class="fact"><span class="ic">⏱</span><span>{f_time}</span></div>'
-                 f'<div class="fact"><span class="ic">🛡</span><span>{f_risk}'
-                 + ('' if same else f' <span class="q">· 경로 전체 위험 {cut:.0f}% 낮음</span>') + '</span></div>')
-        st.markdown(
-            f'<div class="hero"><span class="h-tag">{tag}</span><div class="h-title">{title}</div>'
-            f'<div class="h-big">약 {mins(t_s)}<span>{s.dist_m / 1000:.1f} km · 도착 {arrive_at(t_s)}</span></div>'
-            f'<div class="muted">{live_label(live_s)}</div>'
-            f'<div class="facts">{facts}</div></div>'
-            + ('' if same else f'<div class="routes"><div class="rt on"><div class="rt-name">안전한 길 · 추천</div>'
-            f'<div class="rt-time">약 {mins(t_s)}</div>'
-            f'<div class="rt-meta">{s.dist_m / 1000:.1f} km · 위험 구간 {s.high}곳</div></div>'
-            f'<div class="rt"><div class="rt-name">가장 짧은 길</div><div class="rt-time">약 {mins(t_p)}</div>'
-            f'<div class="rt-meta">{p.dist_m / 1000:.1f} km · 위험 구간 {p.high}곳</div></div></div>'),
-            unsafe_allow_html=True)
-        st.markdown(reason_card(res['avoided']), unsafe_allow_html=True)
-        st.markdown(caution_card(res['caution'], '안전경로에서 조심할 곳'), unsafe_allow_html=True)
-        st.markdown(directions_card(s, place_name('d')), unsafe_allow_html=True)
-        with st.expander('자세히 비교 (연구용 수치)'):
-            st.markdown('<table class="cmp"><tr><th></th><th>일반경로</th><th>안전경로</th></tr>'
-                        f'<tr><td>이동거리</td><td>{p.dist_m / 1000:.2f} km</td><td class="safe">{s.dist_m / 1000:.2f} km</td></tr>'
-                        f'<tr><td>예상 시간 (대략)</td><td>{t_p:.0f}분</td><td class="safe">{t_s:.0f}분</td></tr>'
-                        f'<tr><td>누적 위험점수</td><td>{p.risk:.2f}</td><td class="safe">{s.risk:.2f}</td></tr>'
-                        f'<tr><td>5등급 도로 구간</td><td>{p.high}개</td><td class="safe">{s.high}개</td></tr></table>',
-                        unsafe_allow_html=True)
-    st.markdown(NOTICE, unsafe_allow_html=True)
+        tag, title = '안전경로 우선', '사고 위험이 낮은 길로 안내해요'
+    if same or abs(extra_m) < 50:
+        f_time = '가장 짧은 길과 같은 길이에요' if same else '가장 짧은 길과 거리가 거의 같아요'
+    elif extra_t >= 1:
+        f_time = f'가장 짧은 길보다 <b>약 {extra_t}분</b> 더 걸려요'
+    elif extra_t <= -1:
+        f_time = f'가장 짧은 길보다 오히려 <b>약 {-extra_t}분</b> 빨라요'
+    else:
+        f_time = '가장 짧은 길과 시간은 거의 같아요'
+    f_risk = (f'사고 위험이 매우 높은 구간 <b>{n_avoid:.0f}곳</b>을 피해요' if n_avoid
+              else '피할 수 있는 위험 구간은 없어요')
+    if ss.step:                                         # 안내 중: 지금 안내를 맨 위, 요약은 한 줄로
+        guide_block(steps, dest)
+        st.markdown(f'<div class="mini"><span>{tag}<br>도착 {arrive_at(t_s)}</span>'
+                    f'<b>약 {mins(t_s)} · {dist_txt(s.dist_m)}</b></div>', unsafe_allow_html=True)
+        st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
+        return
+    st.markdown(
+        f'<div class="hero"><span class="h-tag">{tag}</span><div class="h-title">{title}</div>'
+        f'<div class="h-big">약 {mins(t_s)}<span>{dist_txt(s.dist_m)} · 도착 {arrive_at(t_s)}</span></div>'
+        f'<div class="h-live">{live_label(live_s)}</div>'
+        f'<div class="facts"><div class="fact">{icon(I_CLOCK, 22, "#3D434C")}<span>{f_time}</span></div>'
+        f'<div class="fact">{icon(I_SHIELD_CHECK, 22, GREEN)}<span>{f_risk}</span></div></div></div>'
+        + ('' if same else
+           f'<div class="routes"><div class="rt on"><div class="rt-name">안전한 길 · 추천</div>'
+           f'<div class="rt-time">{mins(t_s)}</div>'
+           f'<div class="rt-meta">{dist_txt(s.dist_m)}<br>위험 구간 {s.high}곳</div></div>'
+           f'<div class="rt"><div class="rt-name">가장 짧은 길</div><div class="rt-time">{mins(t_p)}</div>'
+           f'<div class="rt-meta">{dist_txt(p.dist_m)}<br><span class="bad">위험 구간 {p.high}곳</span></div></div></div>'),
+        unsafe_allow_html=True)
+    guide_block(steps, dest)
+    st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
+    if res['avoided']:
+        with st.expander(f'피한 위험 도로 보기 ({len(res["avoided"])}곳)'):
+            st.markdown('<div class="muted" style="margin-bottom:.3rem">가장 짧은 길에는 있지만 이 길에서는 빠진 4·5등급 도로</div>'
+                        + road_rows(res['avoided'], limit=8), unsafe_allow_html=True)
+    with st.expander('자세히 비교 (연구용 수치)'):
+        st.markdown('<table class="cmp"><tr><th></th><th>일반경로</th><th>안전경로</th></tr>'
+                    f'<tr><td>이동거리</td><td>{p.dist_m / 1000:.2f} km</td><td class="safe">{s.dist_m / 1000:.2f} km</td></tr>'
+                    f'<tr><td>예상 시간</td><td>{t_p:.0f}분</td><td class="safe">{t_s:.0f}분</td></tr>'
+                    f'<tr><td>추가 거리</td><td>-</td><td class="safe">+{nz(extra_m):,.0f} m</td></tr>'
+                    f'<tr><td>누적 위험점수</td><td>{p.risk:.2f}</td><td class="safe">{s.risk:.2f}</td></tr>'
+                    f'<tr><td>위험 감소</td><td>-</td><td class="safe">{cut:.0f}%</td></tr>'
+                    f'<tr><td>5등급 도로 구간</td><td>{p.high}개</td><td class="safe">{s.high}개</td></tr></table>',
+                    unsafe_allow_html=True)
 
 
 def kakao_set(which, f):
@@ -600,13 +708,12 @@ def kakao_set(which, f):
     if dist > MAX_SNAP_M:
         ss.msg = f'{f["name"]} 근처 {MAX_SNAP_M} m 안에 이용할 수 있는 도로가 없습니다. 동대문구 안의 장소를 골라 주세요.'
         return
-    ss[f'sel_{which}'] = None                       # 위 목록 선택은 비움
     set_place(which, node, None, f['name'])
 
 
 def kakao_box():
-    with st.expander('목록에 없는 장소 찾기 (건물·주소 · 카카오 검색)', icon=':material/search:'):
-        q = st.text_input('장소 이름이나 주소', key='kq', placeholder='예) 청량리역, 동대문구청')
+    with st.expander('목록에 없는 장소 찾기', icon=':material/search:'):
+        q = st.text_input('장소 이름이나 주소 (카카오 검색)', key='kq', placeholder='예) 청량리역, 동대문구청')
         if not q:
             return
         found = cached_kakao(q)
@@ -620,49 +727,84 @@ def kakao_box():
         pick = st.selectbox('검색 결과', labels, key='kpick')
         f = found[labels.index(pick)]
         b1, b2 = st.columns(2)
-        b1.button('출발지로 정하기', icon=':material/trip_origin:', key='k_o', on_click=kakao_set, args=('o', f))
-        b2.button('도착지로 정하기', icon=':material/flag:', key='k_d', on_click=kakao_set, args=('d', f))
+        b1.button('출발지로', icon=':material/trip_origin:', key='k_o', on_click=kakao_set, args=('o', f), width='stretch')
+        b2.button('도착지로', icon=':material/flag:', key='k_d', on_click=kakao_set, args=('d', f), width='stretch')
 
 
-def route_page():
-    # 출발지·도착지
-    c1, c2, c3, c4 = st.columns([1, 1, 0.42, 0.5], vertical_alignment='bottom')
-    for col, w, title in [(c1, 'o', '🔵 출발지'), (c2, 'd', '🔴 도착지')]:
+def input_panel():
+    """왼쪽: 어디로 가나요 → 어떤 길로 → 자주 가는 곳 → 추가 검색·설정"""
+    st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
+    for w, title in [('o', '출발'), ('d', '도착')]:
         picked_on_map = ss[w] is not None and ss[f'{w}_label'] is None
-        col.selectbox(title, LABELS, index=None, key=f'sel_{w}', on_change=on_select, args=(w,),
-                      placeholder='📍 지도에서 고른 곳' if picked_on_map else '장소·도로 이름 입력 (예: 경동시장)',
-                      format_func=short)
-    c3.button('바꾸기', icon=':material/swap_horiz:', on_click=swap, help='출발지와 도착지를 서로 바꿉니다')
-    c4.button('처음부터', icon=':material/restart_alt:', on_click=reset_all)
+        ph = f'📍 {place_name(w)}' if picked_on_map else '장소·도로 이름 (예: 경동시장)'
+        st.selectbox(title, LABELS, index=None, key=f'sel_{w}', on_change=on_select, args=(w,),
+                     placeholder=ph, format_func=short)
+    c1, c2 = st.columns(2)
+    c1.button('바꾸기', icon=':material/swap_vert:', on_click=swap, key='b_swap', width='stretch')
+    c2.button('처음부터', icon=':material/restart_alt:', on_click=reset_all, key='b_reset', width='stretch')
+
+    st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
+    keys = list(MODES)
+    mode = st.radio('경로 종류', keys, index=keys.index(DEFAULT_MODE), key='mode',
+                    label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
+                    captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
+
+    st.markdown('<div class="p-sub">자주 가는 곳</div>', unsafe_allow_html=True)
+    target = '도착지' if ss.d is None else '출발지'
+    cols = st.columns(len(FAC_TYPES))
+    for col, (cat, label, ic) in zip(cols, FAC_TYPES):
+        n = int((FAC['종류'] == cat).sum())
+        col.button(cat if len(cat) <= 4 else cat[:4], icon=ic, key=f'cat_{cat}', on_click=open_cat, args=(cat,),
+                   type='primary' if ss.fac_cat == cat else 'secondary', help=f'{label} {n}곳', disabled=n == 0, width='stretch')
+    if ss.fac_cat:
+        cat = ss.fac_cat
+        sub = FAC[FAC['종류'] == cat].sort_values('이름')
+        opts = [f'[{cat}] {r.이름}' for r in sub.itertuples() if f'[{cat}] {r.이름}' in ITEM_BY_LABEL]
+        st.selectbox(f'{cat} 고르기 → {target}로 정해져요', opts, index=None, key='fac_pick',
+                     on_change=on_fac_pick, placeholder='이름을 눌러 고르세요', format_func=short)
     if KAKAO_KEY:
         kakao_box()
+    with st.expander('연구용 설정', icon=':material/tune:'):
+        st.checkbox('위험회피 강도 λ 직접 정하기', key='lam_custom')
+        st.slider('위험회피 강도 λ', 0.0, 2.0, step=0.05, key='lam_val', disabled=not ss.lam_custom,
+                  help='0이면 최단거리. 0.75가 검증으로 고른 값입니다.')
+    return mode
 
-    # 경로 종류
-    st.markdown('<div class="sec">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
-    keys = list(MODES)
-    mode = st.radio('경로 종류', keys, index=keys.index(DEFAULT_MODE), key='mode', horizontal=True,
-                    label_visibility='collapsed',
-             format_func=lambda k: MODES[k]['label'], captions=[MODES[k]['desc'] for k in keys],
-             disabled=ss.lam_custom)
-    lam = float(ss.lam_val) if ss.lam_custom else MODES[mode or DEFAULT_MODE]['lam']
-    near = lam == 0
+
+def route_view(lam, near):
+    """가운데 지도 + 오른쪽 결과 (자동 재생 때 이 부분만 다시 그림)"""
+    if ss.autoplay != ss.get('timer_on', False):        # 자동 재생을 켜고 끌 때는 타이머를 다시 맞추려고 전체를 다시 그림
+        st.rerun()
     res = E.compare(ss.o, ss.d, lam) if (ss.o is not None and ss.d is not None) else None
+    ok = res is not None and 'error' not in res
+    route_key = (ss.o, ss.d, lam)
+    if ss.get('route_key') != route_key:                 # 경로가 바뀌면 안내는 처음으로
+        ss.route_key, ss.step, ss.autoplay = route_key, 0, False
+    steps = E.directions(res['plain'] if near else res['safe']) if ok else []
+    if ss.autoplay and steps and time.time() - ss.get('step_t', 0) >= AUTOPLAY_SEC - 0.2:
+        step_go(ss.step + 1, len(steps))                 # 자동 재생: 다음 단계로
+    k = ss.step if ok and 0 < ss.step <= len(steps) else 0
 
-    left, right = st.columns([1.5, 1], gap='large')
-    with left:
-        out = st_folium(route_map(res, near), height=620, use_container_width=True,
-                        returned_objects=['last_clicked'], key='map')
+    c_map, c_res = st.columns([1.6, 1], gap='medium')
+    with c_map:
+        out = st_folium(route_map(res, near, steps[k - 1] if k else None), height=MAP_H,
+                        use_container_width=True, returned_objects=['last_clicked'], key='map')
         if near:
             lg = (f'<span><i style="background:{BLUE}"></i>가까운 길</span>'
-                  f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>조심할 구간 (4·5등급)</span>')
+                  f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>조심할 구간</span>')
         else:
-            lg = (f'<span><i style="background:{BLUE}"></i>안전경로 (추천)</span>'
+            lg = (f'<span><i style="background:{BLUE}"></i>안전경로</span>'
                   f'<span><i style="background:repeating-linear-gradient(90deg,{PLAIN_COLOR} 0 8px,transparent 8px 14px)">'
-                  f'</i>일반경로 (가장 짧은 길)</span>'
-                  f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>일반경로의 고위험 구간</span>')
-        st.markdown(f'<div class="legend">{lg}</div>', unsafe_allow_html=True)
-        st.toggle('주변 위험 도로(4·5등급) 함께 보기', key='show_risk')
-        st.caption('지도에서 첫 번째로 누른 곳 = 출발지, 두 번째로 누른 곳 = 도착지')
+                  f'</i>가장 짧은 길</span>'
+                  f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>피한 위험 구간</span>')
+        if k:
+            lg += f'<span><i style="background:{NOW_COLOR}"></i>지금 안내 구간</span>'
+        l1, l2 = st.columns([3, 1.25], vertical_alignment='center')
+        l1.markdown(f'<div class="legend">{lg}</div>', unsafe_allow_html=True)
+        l2.toggle('주변 위험 도로', key='show_risk')
+    with c_res:
+        with st.container(height=PANEL_H, border=False, key='panel_res'):
+            results_panel(res, near, steps)
 
     # 지도 클릭 처리 (같은 클릭을 두 번 처리하지 않음)
     click = (out or {}).get('last_clicked')
@@ -680,15 +822,22 @@ def route_page():
             set_place('d', None)
         st.rerun()
 
-    with right:
-        results_panel(res, lam, near)
-        with st.expander('연구용 설정 (λ 직접 조정)'):
-            st.checkbox('λ 값을 직접 정하기', key='lam_custom')
-            st.slider('위험회피 강도 λ', 0.0, 2.0, step=0.05, key='lam_val', disabled=not ss.lam_custom,
-                      help='0이면 최단거리. 0.75가 검증으로 고른 값입니다.')
-    st.caption(f'λ = {lam:g} · 정규화 상수 L {E.L_MEAN:.1f} m / H {E.H_MEAN:.4f} · '
-               + ('ITS TURNINFO 회전제한 반영' if E.banned else '회전제한 미반영')
-               + f' · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}')
+
+def route_page():
+    c_in, c_main = st.columns([1, 3.35], gap='medium')
+    with c_in:
+        with st.container(height=PANEL_H + 62, border=False, key='panel_in'):
+            mode = input_panel()
+    lam = float(ss.lam_val) if ss.lam_custom else MODES[mode or DEFAULT_MODE]['lam']
+    near = lam == 0
+    with c_main:
+        ss.timer_on = bool(ss.autoplay)
+        st.fragment(route_view, run_every=AUTOPLAY_SEC if ss.timer_on else None)(lam, near)
+    st.markdown(f'<div class="foot">연구용 프로토타입 · 실제 주행 안내용이 아닙니다 · '
+                + ('ITS 회전제한 반영' if E.banned else '회전제한 미반영')
+                + f' · 경로 계산에 실시간 교통은 쓰지 않음 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
+                unsafe_allow_html=True)
+
 
 
 # =====================================================================
