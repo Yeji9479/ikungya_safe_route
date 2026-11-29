@@ -8,7 +8,7 @@ print(f'회전제한 금지 {len(E.banned)}건 · U턴 허용 {len(E.uturn_ok)}�
 print(f'불러오기 {time.time()-t:.1f}초 · L_MEAN {E.L_MEAN:.1f} · H_MEAN {E.H_MEAN:.4f} · 탐색 노드 {len(E.cand)}개')
 O, D = 1050035300, 1050121900          # od_list.csv의 OD 129
 try:
-    od = pd.read_csv('od_list.csv', index_col='od'); O, D = int(od.O_NODE[129]), int(od.D_NODE[129])
+    od = pd.read_csv('data/od_list.csv', index_col='od'); O, D = int(od.O_NODE[129]), int(od.D_NODE[129])
 except FileNotFoundError:
     pass
 r = E.compare(O, D)
