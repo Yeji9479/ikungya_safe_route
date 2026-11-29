@@ -245,9 +245,14 @@ E = get_engine()
 
 # ---------- 외부 API (키는 .streamlit/secrets.toml, 없으면 기존 대략값으로 동작) ----------
 def secret(name):
+    """secrets.toml이 있을 때만 st.secrets를 읽음 (없을 때 읽으면 화면에 빨간 안내가 뜸)"""
+    paths = [os.path.join(os.getcwd(), '.streamlit', 'secrets.toml'),
+             os.path.join(os.path.expanduser('~'), '.streamlit', 'secrets.toml')]
+    if not any(os.path.exists(p) for p in paths):
+        return os.environ.get(name, '')         # 파일이 없으면 환경변수에서 (Streamlit Cloud도 여기로 읽힘)
     try:
         return st.secrets.get(name, '') or ''
-    except Exception:                           # secrets.toml 파일이 없을 때
+    except Exception:
         return ''
 
 
