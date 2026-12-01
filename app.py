@@ -16,6 +16,7 @@ import folium
 import pandas as pd
 import streamlit as st
 from streamlit_folium import st_folium
+from streamlit_searchbox import st_searchbox
 
 from engine import load_engine, MAX_SNAP_M
 import datetime as dt
@@ -36,17 +37,20 @@ CENTER = (37.5795, 127.0560)              # 동대문구 중심
 MAP_TILE_OPACITY = 0.7                    # 배경 지도 진하기 (0~1)
 
 # 경로 종류: λ = 위험을 거리의 몇 배 무게로 볼지 (0.75 = 검증으로 고른 값)
-MODES = {
-    'near':    {'label': ':material/route: 가까운 길', 'lam': 0.0,
-                'desc': '이동거리를 가장 먼저 고려'},
+MODES = {                                  # 추천(균형 잡힌 길)을 맨 앞에
     'balance': {'label': ':material/verified_user: 균형 잡힌 길 (추천)', 'lam': 0.75,
                 'desc': '이동거리와 위험도를 함께 고려'},
+    'near':    {'label': ':material/route: 가까운 길', 'lam': 0.0,
+                'desc': '이동거리를 가장 먼저 고려'},
     'avoid':   {'label': ':material/shield: 위험을 더 피하는 길', 'lam': 1.5,
                 'desc': '조금 더 돌아가도 위험을 더 피함'},
 }
-MAP_H = 560                               # 지도 높이(px). 가로형 화면(약 1280×720 이상)에 맞춤
-PANEL_H = 610                             # 오른쪽 결과 패널 높이(px). 넘치면 패널 안에서만 스크롤
-AUTOPLAY_SEC = 3                          # 차례대로 안내 '자동 재생' 간격(초)
+BASE_W, BASE_H = 1600, 900               # 기준 화면 크기. 어느 화면에서든 이 크기를 꽉 차게 확대·축소해서 똑같이 보이게 함
+PANEL_H = 748                             # 왼쪽·오른쪽 패널 높이(px, 기준 화면 기준)
+MAP_H = 694                               # 지도 높이(px). 아래 범례 줄과 합쳐 패널 높이와 맞춤
+AUTOPLAY_SEC = 3                          # 안내 중 다음 단계로 넘어가는 간격(초)
+NO_RESULT = '찾는 곳이 없어요 · 동대문구 안의 장소만 안내할 수 있어요'
+FINISH_SEC = 5                            # 도착 안내 후 처음 화면으로 돌아가기까지(초)
 NOW_COLOR = '#F59E0B'                     # 지금 안내 중인 구간 색
 DEFAULT_MODE = 'balance'                  # 처음 화면에서 선택돼 있는 경로 종류
 # 위험등급 색 (평가 대상 LINK 위험점수 5분위)
@@ -59,6 +63,7 @@ BLUE, PLAIN_COLOR, GREEN, AMBER = '#1F5FBF', '#5F636B', '#1E7B45', '#B7791F'
 FAC_TYPES = [('병원', '병원·의료기관', ':material/local_hospital:'),
              ('전통시장', '전통시장', ':material/storefront:'),
              ('노인돌봄시설', '노인돌봄시설', ':material/elderly:')]
+FAC_SHORT = {'병원': '병원', '전통시장': '시장', '노인돌봄시설': '돌봄'}   # 버튼에 보이는 짧은 이름
 # 위험모델 2025년 분리 검증 (2023~24 학습) — 설계안 V-3
 MODEL_EVAL = {'auc': 0.749, 'ap': 0.299, 'base': 0.106, 'pos': 232}
 ODDS_LABEL = {
@@ -253,6 +258,50 @@ iframe[title="streamlit_folium.st_folium"] { border-radius:20px; }
 .mini { display:flex; justify-content:space-between; align-items:center; gap:.6rem; background:#F3F7FE; border-radius:14px; padding:.6rem .9rem; }
 .mini b { font-size:1.3rem; white-space:nowrap; } .mini span { font-size:.85rem; color:#3D434C; line-height:1.35; white-space:nowrap; }
 .st-key-mode, .st-key-mode > div { width:100% !important; }
+
+/* 화면 확대·축소 때 iframe(지도·검색 상자) 폭이 어긋나지 않게 칸에 맞춤 */
+.stElementContainer iframe { width:100% !important; }
+/* 한 화면에 들어가게 간격 줄이기 */
+.stElementContainer:has(> .stHtml script), .stElementContainer:has(script) { display:none !important; }
+[data-testid="stMainBlockContainer"] { padding-top:.35rem !important; }
+.st-key-panel_in [data-testid="stVerticalBlock"] { gap:.55rem; }
+.st-key-panel_in .p-sub { margin-top:.35rem; }
+.st-key-panel_in [data-testid="stRadio"] [role="radiogroup"] { gap:.3rem !important; }
+.st-key-panel_in [data-testid="stRadio"] label { padding-top:.32rem !important; padding-bottom:.32rem !important; }
+.st-key-panel_in .p-title { margin-bottom:0 !important; }
+.st-key-b_swap button, .st-key-b_reset button { min-height:2.3rem !important; }
+.st-key-panel_in [data-testid="stVerticalBlock"] { gap:.4rem !important; }
+.st-key-panel_in .p-sub { margin-top:.15rem !important; }
+.st-key-panel_in [data-testid="stCaptionContainer"] p { margin:0 !important; }
+.st-key-panel_in [data-testid="stWidgetLabel"] { min-height:0; margin-bottom:.1rem; }
+.st-key-b_swap button, .st-key-b_reset button { min-height:2.5rem; padding:.2rem .5rem; }
+[class*="st-key-cat_"] button { min-height:2.2rem; padding:.1rem .3rem; }
+[class*="st-key-cat_"] button p { font-size:.95rem !important; white-space:nowrap; }
+.st-key-panel_in [data-testid="stExpander"] summary { padding-top:.25rem; padding-bottom:.25rem; }
+.st-key-box_o, .st-key-box_d { gap:.2rem !important; }
+.st-key-box_o::before, .st-key-box_d::before { font-size:.95rem; font-weight:700; color:#31343B; line-height:1.3; }
+.st-key-box_o::before { content:'출발'; } .st-key-box_d::before { content:'도착'; }
+.od-tag { font-weight:800; font-size:.95rem; text-align:center; border-radius:10px; padding:.55rem 0; color:#fff; }
+.od-tag.o { background:#1F5FBF; } .od-tag.d { background:#C8342F; }
+.st-key-panel_in [data-testid="stCaptionContainer"] p { font-size:.88rem; margin-top:-.3rem; }
+.legend { flex-wrap:nowrap !important; white-space:nowrap; font-size:.85rem; gap:.9rem !important; }
+/* 검색 상자 */
+.st-key-box_o, .st-key-box_d { position:relative; }
+/* 왼쪽 색 띠: 검색 상자(iframe) 밖에 따로 그려서, 눌렀을 때·목록 펼칠 때도 모양이 안 바뀜 */
+.st-key-box_o::after, .st-key-box_d::after { content:''; position:absolute; left:1px; width:6px; height:41px;
+  top:33.7px; border-radius:10px 0 0 10px; pointer-events:none; }
+.st-key-box_o::after { background:#1F5FBF; } .st-key-box_d::after { background:#C8342F; }
+/* 안내 버튼: 시작·일시정지를 크게, 이전/다음은 보조 */
+.st-key-g_start button, .st-key-g_play button, .st-key-g_home button { min-height:3.6rem; border-radius:14px; }
+.st-key-g_start button p, .st-key-g_play button p, .st-key-g_home button p { font-size:1.25rem !important; font-weight:800; }
+.st-key-g_prev button, .st-key-g_next button, .st-key-g_all button { min-height:2.4rem; }
+.st-key-g_prev button p, .st-key-g_next button p, .st-key-g_all button p { font-size:.85rem !important; color:#5B6270; }
+/* 도착 */
+.arrive { background:#1F5FBF; color:#fff; border-radius:20px; padding:1.4rem 1.2rem; text-align:center; }
+.a-ic { display:flex; justify-content:center; margin-bottom:.4rem; }
+.a-title { font-size:1.7rem; font-weight:800; letter-spacing:-.02em; }
+.a-dest { font-size:1.15rem; font-weight:600; opacity:.95; margin-top:.2rem; }
+.a-sub { font-size:.9rem; opacity:.85; margin-top:.7rem; }
 .foot { text-align:center; font-size:.72rem; color:#8A9099; margin-top:.3rem; }
 </style>""", unsafe_allow_html=True)
 
@@ -333,7 +382,7 @@ def cached_speeds(service_links):
 
 @st.cache_data(ttl=600, show_spinner=False)
 def cached_kakao(query):
-    return live_api.kakao_search(query, KAKAO_KEY)
+    return live_api.kakao_search(query, KAKAO_KEY, size=15)
 
 
 def route_minutes(*routes):
@@ -381,29 +430,51 @@ for k, v in {'o': None, 'o_label': None, 'o_name': None, 'd': None, 'd_label': N
              'last_click': None, 'msg': None, 'fac_cat': None,
              'page': '경로 추천', 'show_risk': False,
              'lam_custom': False, 'lam_val': MODES['balance']['lam'],
-             'step': 0, 'autoplay': False, 'step_t': 0.0}.items():
+             'step': 0, 'autoplay': False, 'step_t': 0.0, 'arrived_t': 0.0, 'sb_ver': 0}.items():
     ss.setdefault(k, v)
-# 검색 상자는 화면 상태(o/d)를 그대로 보여 줌 (지도 클릭·생활시설·바꾸기와 항상 맞게)
-for w in 'od':
-    ss[f'sel_{w}'] = ss[f'{w}_label']
 
 
-def set_place(which, node, label=None, name=None):
+def set_place(which, node, label=None, name=None, from_box=False):
     ss[which], ss[f'{which}_label'], ss[f'{which}_name'] = node, label, name
     ss.msg = None
+    if not from_box:                     # 지도·자주 가는 곳·바꾸기로 바뀌면 검색 상자 글자도 새로
+        ss.sb_ver += 1
 
 
-def on_select(which):
-    lab = ss[f'sel_{which}']
-    if lab is None:
-        set_place(which, None)
+def place_search(q):
+    """출발·도착 검색: 카카오 장소·주소 검색 결과만 보여 줌.
+    키가 없거나 카카오가 응답하지 않을 때(또는 결과가 없을 때)만 우리 목록(생활시설·도로)으로 대신 검색"""
+    q = (q or '').strip()
+    if not q:
+        return []
+    found = cached_kakao(q) if KAKAO_KEY else None
+    if found is not None:                           # 카카오가 응답함: 우리 도로망에서 갈 수 있는 곳만 보여 줌
+        out = []
+        for f in found:
+            node, dist = E.snap(f['lat'], f['lon'])
+            if dist <= MAX_SNAP_M:
+                out.append((f"{f['name']} · {f['addr']}", ('k', node, f['name'])))
+        if out:
+            return out[:10]
+    out = [(short(it['label']), ('n', it['node'], short(it['label']))) for it in E.search(q, limit=8)]
+    return out or [(NO_RESULT, ('x',))]
+
+
+def on_pick(which, v):
+    """검색 결과를 고르면 장소를 정하고 화면 전체(지도·안내)를 다시 그림"""
+    if not v:
+        return
+    if v[0] != 'x':                                  # 'x'는 '결과 없음' 안내 줄
+        set_place(which, v[1], None, v[2])           # 검색 상자도 장소 이름만 깔끔하게 다시 표시
     else:
-        set_place(which, ITEM_BY_LABEL[lab]['node'], lab, short(lab))
+        ss.sb_ver += 1
+    ss.need_rerun = True
 
 
 def swap():
     for k in ['', '_label', '_name']:
         ss['o' + k], ss['d' + k] = ss['d' + k], ss['o' + k]
+    ss.sb_ver += 1
 
 
 def reset_all():
@@ -411,6 +482,7 @@ def reset_all():
     set_place('o', None)
     set_place('d', None)
     ss.fac_cat = None
+    ss.step, ss.autoplay, ss.arrived_t = 0, False, 0.0
     ss.pop('mode', None)                 # 경로 종류도 기본(균형 잡힌 길)으로
 
 
@@ -425,12 +497,27 @@ def on_fac_pick():
         target = 'd' if ss.d is None else 'o'
         set_place(target, ITEM_BY_LABEL[lab]['node'], lab, short(lab))
         ss.fac_cat = None
+        ss.fac_pick = None
 
 
 def place_name(which):
     if ss[which] is None:
         return None
     return ss[f'{which}_name'] or '지도에서 고른 곳'
+
+
+# ---------- 화면 맞춤: 기준 화면(BASE_W×BASE_H)을 창 크기에 맞춰 통째로 확대·축소 ----------
+# 노트북·모니터 어디서나 같은 비율로, 스크롤 없이 꽉 차게 보이게 함
+st.html(f'''<script>
+(function() {{
+  function fit() {{
+    const s = Math.min(window.innerWidth / {BASE_W}, window.innerHeight / {BASE_H});
+    document.documentElement.style.zoom = s;
+  }}
+  fit();
+  if (!window.__ansimFit) {{ window.__ansimFit = true; window.addEventListener('resize', fit); }}
+}})();
+</script>''', unsafe_allow_javascript=True)
 
 
 # ---------- 공통 머리말 + 탭 ----------
@@ -564,36 +651,57 @@ def steps_list(steps, k, dest):
 
 
 def step_go(n, total):
-    ss.step = max(0, min(total, n))
-    if ss.step == 0 or ss.step == total:
-        ss.autoplay = False
+    """n = 0: 안내 전 / 1..total: 안내 중 / total+1: 도착"""
+    ss.step = max(0, min(total + 1, n))
     ss.step_t = time.time()
+    if ss.step == 0:
+        ss.autoplay = False
+    if ss.step == total + 1:                       # 도착
+        ss.autoplay = False
+        ss.arrived_t = time.time()
+
+
+def start_guide(total):
+    step_go(1, total)
+    ss.autoplay = True                              # 실제 내비처럼 시작하면 알아서 다음 안내로
 
 
 def toggle_play(total):
     ss.autoplay = not ss.autoplay
-    if ss.autoplay and (ss.step == 0 or ss.step >= total):
-        ss.step = 1
     ss.step_t = time.time()
 
 
+def arrived_card(dest):
+    left = max(0, FINISH_SEC - int(time.time() - ss.arrived_t))
+    return (f'<div class="arrive"><div class="a-ic">{icon(I_SHIELD_CHECK, 40, "#fff")}</div>'
+            f'<div class="a-title">목적지에 도착했어요</div><div class="a-dest">{esc(dest)}</div>'
+            f'<div class="a-sub">안내를 마쳤어요<br>{left}초 뒤 처음 화면으로 돌아가요</div></div>')
+
+
 def guide_block(steps, dest):
-    """차례대로 안내: 시작 전엔 버튼, 시작 후엔 '지금 안내' 카드 + 이전/다음/자동"""
+    """차례대로 안내: 시작 전엔 '안내 시작', 안내 중엔 지금 안내 카드 + 일시정지/계속, 끝나면 도착 카드"""
     total = len(steps)
     k = ss.step
     if k == 0:
-        st.button(f'안내 시작  ·  {total}단계', icon=':material/navigation:', type='primary',
-                  key='g_start', on_click=step_go, args=(1, total), width='stretch')
+        st.button(f'안내 시작', icon=':material/navigation:', type='primary', key='g_start',
+                  on_click=start_guide, args=(total,), width='stretch')
+    elif k > total:
+        st.markdown(arrived_card(dest), unsafe_allow_html=True)
+        st.button('처음 화면으로', icon=':material/home:', type='primary', key='g_home', on_click=reset_all,
+                  width='stretch')
+        return
     else:
         st.markdown(now_card(steps, k, dest), unsafe_allow_html=True)
-        b1, b2, b3 = st.columns([1, 1, 1.15])
+        st.button('일시정지' if ss.autoplay else '계속 안내', key='g_play', type='primary',
+                  icon=':material/pause:' if ss.autoplay else ':material/play_arrow:',
+                  on_click=toggle_play, args=(total,), width='stretch')
+        b1, b2, b3 = st.columns(3)
         b1.button('이전', icon=':material/chevron_left:', key='g_prev', on_click=step_go, args=(k - 1, total),
                   disabled=k <= 1, width='stretch')
         b2.button('다음', icon=':material/chevron_right:', key='g_next', on_click=step_go, args=(k + 1, total),
-                  disabled=k >= total, width='stretch')
-        b3.button('멈춤' if ss.autoplay else '자동', icon=':material/pause:' if ss.autoplay else ':material/play_arrow:',
-                  key='g_play', on_click=toggle_play, args=(total,), width='stretch')
-        st.button('전체 경로 보기', icon=':material/zoom_out_map:', key='g_all', on_click=step_go, args=(0, total), width='stretch')
+                  width='stretch')
+        b3.button('안내 끝', icon=':material/close:', key='g_all', on_click=step_go, args=(0, total),
+                  width='stretch', help='안내를 멈추고 전체 경로 보기')
     with st.expander(f'전체 안내 목록 ({total}단계)'):
         st.markdown(steps_list(steps, k, dest), unsafe_allow_html=True)
 
@@ -627,6 +735,9 @@ def results_panel(res, near, steps):
         return
     p, s = res['plain'], res['safe']
     dest = place_name('d')
+    if steps and ss.step > len(steps):               # 도착: 도착 안내만 크게
+        guide_block(steps, dest)
+        return
     if near:
         ((tp_, live_p),) = route_minutes(p)
         alt = E.compare(ss.o, ss.d, MODES['balance']['lam']) if not ss.lam_custom else None
@@ -703,42 +814,33 @@ def results_panel(res, near, steps):
                     unsafe_allow_html=True)
 
 
-def kakao_set(which, f):
-    node, dist = E.snap(f['lat'], f['lon'])
-    if dist > MAX_SNAP_M:
-        ss.msg = f'{f["name"]} 근처 {MAX_SNAP_M} m 안에 이용할 수 있는 도로가 없습니다. 동대문구 안의 장소를 골라 주세요.'
-        return
-    set_place(which, node, None, f['name'])
-
-
-def kakao_box():
-    with st.expander('목록에 없는 장소 찾기', icon=':material/search:'):
-        q = st.text_input('장소 이름이나 주소 (카카오 검색)', key='kq', placeholder='예) 청량리역, 동대문구청')
-        if not q:
-            return
-        found = cached_kakao(q)
-        if found is None:
-            st.warning('지금은 검색할 수 없습니다. 위 목록이나 지도를 이용해 주세요.')
-            return
-        if not found:
-            st.info('동대문구 근처에서 찾는 장소가 없습니다. 다른 이름으로 입력해 주세요.')
-            return
-        labels = [f"{f['name']} · {f['addr']}" for f in found]
-        pick = st.selectbox('검색 결과', labels, key='kpick')
-        f = found[labels.index(pick)]
-        b1, b2 = st.columns(2)
-        b1.button('출발지로', icon=':material/trip_origin:', key='k_o', on_click=kakao_set, args=('o', f), width='stretch')
-        b2.button('도착지로', icon=':material/flag:', key='k_d', on_click=kakao_set, args=('d', f), width='stretch')
+def search_box(which, title):
+    """출발·도착 검색 상자 (글자를 칠 때마다 이 상자만 다시 그림)"""
+    name = place_name(which)
+    st_searchbox(place_search, key=f'sb_{which}_{ss.sb_ver}', label=None,
+                 placeholder='장소 이름이나 주소 (예: 경동시장)',
+                 style_overrides={'searchbox': {
+                     'control': {'border': '1px solid transparent', 'borderRadius': '10px', 'minHeight': '41px',
+                                 'paddingLeft': '6px', 'backgroundColor': '#F3F4F7', 'fontSize': '17px'},
+                     'singleValue': {'fontWeight': 600, 'fontSize': '17px'}, 'input': {'fontWeight': 600, 'fontSize': '17px'},
+                     'placeholder': {'fontSize': '15px'},
+                     'optionEmpty': 'hidden'},
+                     'wrapper': {'padding': '1px'}},
+                 default_searchterm=name or '', default_use_searchterm=False,
+                 submit_function=lambda v: on_pick(which, v),
+                 reset_function=lambda: set_place(which, None, from_box=True),
+                 debounce=250, rerun_scope='fragment', edit_after_submit='option')
+    if ss.get('need_rerun'):                        # 장소를 골랐으면 화면 전체(지도·결과)를 다시 그림
+        ss.need_rerun = False
+        st.rerun()
 
 
 def input_panel():
-    """왼쪽: 어디로 가나요 → 어떤 길로 → 자주 가는 곳 → 추가 검색·설정"""
+    """왼쪽: 어디로 가나요 → 어떤 길로 → 자주 가는 곳 (스크롤 없이 한 화면)"""
     st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
     for w, title in [('o', '출발'), ('d', '도착')]:
-        picked_on_map = ss[w] is not None and ss[f'{w}_label'] is None
-        ph = f'📍 {place_name(w)}' if picked_on_map else '장소·도로 이름 (예: 경동시장)'
-        st.selectbox(title, LABELS, index=None, key=f'sel_{w}', on_change=on_select, args=(w,),
-                     placeholder=ph, format_func=short)
+        with st.container(key=f'box_{w}'):
+            st.fragment(search_box)(w, title)
     c1, c2 = st.columns(2)
     c1.button('바꾸기', icon=':material/swap_vert:', on_click=swap, key='b_swap', width='stretch')
     c2.button('처음부터', icon=':material/restart_alt:', on_click=reset_all, key='b_reset', width='stretch')
@@ -747,23 +849,23 @@ def input_panel():
     keys = list(MODES)
     mode = st.radio('경로 종류', keys, index=keys.index(DEFAULT_MODE), key='mode',
                     label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
-                    captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
+                    disabled=ss.lam_custom)
+    st.caption(MODES[mode or DEFAULT_MODE]['desc'])
 
     st.markdown('<div class="p-sub">자주 가는 곳</div>', unsafe_allow_html=True)
     target = '도착지' if ss.d is None else '출발지'
     cols = st.columns(len(FAC_TYPES))
     for col, (cat, label, ic) in zip(cols, FAC_TYPES):
         n = int((FAC['종류'] == cat).sum())
-        col.button(cat if len(cat) <= 4 else cat[:4], icon=ic, key=f'cat_{cat}', on_click=open_cat, args=(cat,),
-                   type='primary' if ss.fac_cat == cat else 'secondary', help=f'{label} {n}곳', disabled=n == 0, width='stretch')
+        col.button(FAC_SHORT.get(cat, cat), key=f'cat_{cat}', on_click=open_cat, args=(cat,),
+                   type='primary' if ss.fac_cat == cat else 'secondary', help=f'{label} {n}곳', disabled=n == 0,
+                   width='stretch')
     if ss.fac_cat:
         cat = ss.fac_cat
         sub = FAC[FAC['종류'] == cat].sort_values('이름')
         opts = [f'[{cat}] {r.이름}' for r in sub.itertuples() if f'[{cat}] {r.이름}' in ITEM_BY_LABEL]
         st.selectbox(f'{cat} 고르기 → {target}로 정해져요', opts, index=None, key='fac_pick',
                      on_change=on_fac_pick, placeholder='이름을 눌러 고르세요', format_func=short)
-    if KAKAO_KEY:
-        kakao_box()
     with st.expander('연구용 설정', icon=':material/tune:'):
         st.checkbox('위험회피 강도 λ 직접 정하기', key='lam_custom')
         st.slider('위험회피 강도 λ', 0.0, 2.0, step=0.05, key='lam_val', disabled=not ss.lam_custom,
@@ -772,9 +874,7 @@ def input_panel():
 
 
 def route_view(lam, near):
-    """가운데 지도 + 오른쪽 결과 (자동 재생 때 이 부분만 다시 그림)"""
-    if ss.autoplay != ss.get('timer_on', False):        # 자동 재생을 켜고 끌 때는 타이머를 다시 맞추려고 전체를 다시 그림
-        st.rerun()
+    """가운데 지도 + 오른쪽 결과 (안내 중에는 이 부분만 몇 초마다 다시 그림)"""
     res = E.compare(ss.o, ss.d, lam) if (ss.o is not None and ss.d is not None) else None
     ok = res is not None and 'error' not in res
     route_key = (ss.o, ss.d, lam)
@@ -782,7 +882,15 @@ def route_view(lam, near):
         ss.route_key, ss.step, ss.autoplay = route_key, 0, False
     steps = E.directions(res['plain'] if near else res['safe']) if ok else []
     if ss.autoplay and steps and time.time() - ss.get('step_t', 0) >= AUTOPLAY_SEC - 0.2:
-        step_go(ss.step + 1, len(steps))                 # 자동 재생: 다음 단계로
+        step_go(ss.step + 1, len(steps))                 # 안내 중: 다음 단계로 (마지막 다음은 도착)
+    finishing = bool(steps) and ss.step > len(steps)
+    ss.finishing = finishing
+    if finishing and time.time() - ss.arrived_t >= FINISH_SEC:   # 도착 몇 초 뒤 처음 화면으로
+        reset_all()
+        ss.finishing = False
+        st.rerun()
+    if bool(ss.autoplay or finishing) != ss.get('timer_on', False):   # 타이머를 켜고 끌 때는 전체를 다시 그림
+        st.rerun()
     k = ss.step if ok and 0 < ss.step <= len(steps) else 0
 
     c_map, c_res = st.columns([1.6, 1], gap='medium')
@@ -799,7 +907,7 @@ def route_view(lam, near):
                   f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>피한 위험 구간</span>')
         if k:
             lg += f'<span><i style="background:{NOW_COLOR}"></i>지금 안내 구간</span>'
-        l1, l2 = st.columns([3, 1.25], vertical_alignment='center')
+        l1, l2 = st.columns([3.4, 1.4], vertical_alignment='center')
         l1.markdown(f'<div class="legend">{lg}</div>', unsafe_allow_html=True)
         l2.toggle('주변 위험 도로', key='show_risk')
     with c_res:
@@ -826,16 +934,18 @@ def route_view(lam, near):
 def route_page():
     c_in, c_main = st.columns([1, 3.35], gap='medium')
     with c_in:
-        with st.container(height=PANEL_H + 62, border=False, key='panel_in'):
+        with st.container(height=PANEL_H, border=False, key='panel_in'):
             mode = input_panel()
     lam = float(ss.lam_val) if ss.lam_custom else MODES[mode or DEFAULT_MODE]['lam']
     near = lam == 0
     with c_main:
-        ss.timer_on = bool(ss.autoplay)
-        st.fragment(route_view, run_every=AUTOPLAY_SEC if ss.timer_on else None)(lam, near)
+        ss.timer_on = bool(ss.autoplay or ss.get('finishing'))
+        every = AUTOPLAY_SEC if ss.autoplay else (1 if ss.get('finishing') else None)   # 도착 후엔 1초마다 남은 시간 표시
+        st.fragment(route_view, run_every=every)(lam, near)
     st.markdown(f'<div class="foot">연구용 프로토타입 · 실제 주행 안내용이 아닙니다 · '
                 + ('ITS 회전제한 반영' if E.banned else '회전제한 미반영')
-                + f' · 경로 계산에 실시간 교통은 쓰지 않음 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
+                + ' · 경로는 사고 위험과 거리로 찾고, 실시간 교통(서울시)은 도착 시간 계산에만 반영'
+                + f' · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
                 unsafe_allow_html=True)
 
 
