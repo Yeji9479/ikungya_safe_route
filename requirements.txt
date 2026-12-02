@@ -1,8 +1,7 @@
-streamlit>=1.55,<2
+streamlit>=1.50,<2
 folium>=0.17
 streamlit-folium>=0.22
 pandas
 numpy
 networkx
 scipy
-streamlit-searchbox>=0.1.20
