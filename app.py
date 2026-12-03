@@ -30,7 +30,7 @@ import live_api
 SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
 TEAM = '7조 아이쿵야'
-APP_VERSION = 'v0.3.1-draft'                # 정식 버전이 되면 v1.0.0
+APP_VERSION = 'v1.0.0'                      # 저작권 등록 버전
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -664,7 +664,7 @@ h1.markdown(f'<div class="brand">{LOGO_SVG}<div>'
             f'<div class="b-name">{esc(SERVICE_NAME)}</div><div class="b-sub">{esc(SERVICE_SUB)}</div></div></div>',
             unsafe_allow_html=True)
 h2.radio('화면', ['경로 추천', '위험지도', '연구 결과'], key='page', horizontal=True, label_visibility='collapsed')
-h3.markdown(f'<div class="b-team">{esc(TEAM)}<span class="badge">초안 {APP_VERSION} · 연구용</span></div>',
+h3.markdown(f'<div class="b-team">{esc(TEAM)}<span class="badge">{APP_VERSION} · 연구용</span></div>',
             unsafe_allow_html=True)
 
 
