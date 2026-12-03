@@ -1,4 +1,4 @@
-streamlit>=1.50,<2
+streamlit>=1.50,<1.68
 folium>=0.17
 streamlit-folium>=0.22
 pandas

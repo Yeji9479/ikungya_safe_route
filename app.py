@@ -22,6 +22,7 @@ from jinja2 import Template
 from streamlit_folium import st_folium
 
 from engine import load_engine, MAX_SNAP_M
+SEARCH_SNAP_M = 600                       # 검색 결과는 도로에서 이 거리 안이면 보여 줌 (대학 캠퍼스처럼 넓은 곳 포함)
 import datetime as dt
 import live_api
 
@@ -498,8 +499,18 @@ def cached_speeds(service_links):
 
 
 @st.cache_data(ttl=600, show_spinner=False)
+def _kakao_ok(query):
+    found = live_api.kakao_search(query, KAKAO_KEY, size=15)
+    if found is None:                 # 실패는 기억하지 않음 (잠깐 끊겨도 다음 검색 때 다시 물어봄)
+        raise RuntimeError('kakao')
+    return found
+
+
 def cached_kakao(query):
-    return live_api.kakao_search(query, KAKAO_KEY, size=15)
+    try:
+        return _kakao_ok(query)
+    except RuntimeError:
+        return None
 
 
 def route_minutes(*routes):
@@ -575,7 +586,7 @@ for w in 'od':
 
 def place_search(q):
     """출발·도착 검색 → [(목록에 보일 글자, 노드, 장소 이름)]
-    카카오 장소·주소 검색 결과 중 우리 도로망에서 갈 수 있는 곳(300 m 안)만 보여 줌.
+    카카오 장소·주소 검색 결과 중 우리 도로망에서 갈 수 있는 곳(600 m 안)만 보여 줌.
     키가 없거나 카카오가 응답하지 않을 때(또는 갈 수 있는 곳이 없을 때)만 우리 목록(생활시설·도로)으로 대신 찾음"""
     q = (q or '').strip()
     if not q:
@@ -585,7 +596,7 @@ def place_search(q):
         out = []
         for f in found:
             node, dist = E.snap(f['lat'], f['lon'])
-            if dist <= MAX_SNAP_M:
+            if dist <= SEARCH_SNAP_M:
                 out.append((f"{f['name']} · {f['addr']}", node, f['name']))
         if out:
             return out[:10]
@@ -1120,7 +1131,7 @@ def route_page():
         st.fragment(route_view, run_every=ss.timer_on)(lam, near)
     st.markdown(f'<div class="foot">연구용 프로토타입 · 실제 주행 안내용이 아닙니다 · '
                 + ('ITS 회전제한 반영' if E.banned else '회전제한 미반영')
-                + f' · 경로 계산에 실시간 교통은 쓰지 않음 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
+                + f' · 경로는 사고 위험과 거리로 찾고, 실시간 교통(서울시)은 도착 시간 계산에만 반영 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
                 unsafe_allow_html=True)
 
 
