@@ -1,5 +1,5 @@
 """
-안심길 — 고령운전자 위험회피 안전경로 추천 웹 (7조 아이쿵야)
+미리로 — 고령운전자 위험회피 안전경로 추천 웹 (7조 아이쿵야)
 실행:  python -m streamlit run app.py
 화면:  위쪽 탭 [경로 추천] [위험지도] [연구 결과]
 데이터: data/ 폴더, 연구 결과 표: analysis/results/ (파일만 바꿔 끼우면 됨)
@@ -16,6 +16,7 @@ import time
 import folium
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from branca.element import MacroElement
 from jinja2 import Template
 from streamlit_folium import st_folium
@@ -25,10 +26,10 @@ import datetime as dt
 import live_api
 
 # ---------- 설정 (이름·숫자는 여기서만 바꾸면 됨) ----------
-SERVICE_NAME = '안심길'
+SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
 TEAM = '7조 아이쿵야'
-APP_VERSION = 'v0.3.0-draft'                # 정식 버전이 되면 v1.0.0
+APP_VERSION = 'v0.3.1-draft'                # 정식 버전이 되면 v1.0.0
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -55,13 +56,16 @@ MODES = {
 #   글씨를 더 키우고 싶으면 두 값을 조금씩 올리고, 스크롤·줄바꿈이 생기면 내리면 됨
 FONT_VW = 0.95
 FONT_VH = 1.52
-FONT_MIN_PX = 20                          # 작은 화면에서도 이보다 작아지지 않음 (예전 고정 크기)
+FONT_MIN_PX = 16                          # 작은 화면에서도 이보다 작아지지 않음 (20이면 낮은 화면에서 패널 아래가 잘림)
 FONT_MAX_PX = 34
 # 지도 높이 = 창 높이 − MAP_OFFSET_REM (단, MAP_MIN_PX보다 작아지지 않음). 글씨와 함께 커지도록 rem 단위
 #   화면 아래가 조금 잘리면 MAP_OFFSET_REM을 키우고, 아래에 빈칸이 남으면 줄이면 됨
 MAP_OFFSET_REM = 11.25                    # 지도를 뺀 나머지(머리말·범례·아래 안내 줄) 높이
 MAP_MIN_PX = 420                          # 창이 아주 작을 때 지도 최소 높이
 LEGEND_REM = 3.6                          # 지도 아래 범례 줄 + 사이 간격 높이 (양쪽 패널 높이 = 지도 + 이 값)
+# 자동 맞춤: 왼쪽·오른쪽 패널 내용이 칸보다 길면 글씨 기준 크기를 조금씩 줄여 한 화면에 다 보이게 함
+#   (LG 그램 16인치 · 브라우저 배율 80% 등 화면마다 높이가 달라도 잘리지 않게). 원래 크기의 FIT_FLOOR배 아래로는 안 줄임
+FIT_FLOOR = 0.8
 MAP_H = 560                               # 처음 그릴 때 쓰는 지도 높이(px). 화면이 뜨면 위 규칙으로 바로 맞춰짐
 # 위험지도 탭: 지도 높이 = 창 높이 − RISK_OFFSET_REM, 단 오른쪽 설명 칸 길이(RISK_MAP_MAX_REM)보다 길어지지 않게
 #   오른쪽 칸도 같은 높이에서 끝나고, 넘치면 오른쪽 칸 안에서만 스크롤
@@ -92,7 +96,9 @@ ODDS_LABEL = {
     'int_type4_3지': '3지 교차로', 'int_type4_4지이상': '4지 이상 교차로', 'int_type4_비교차로': '교차로 아닌 구간',
 }
 
-st.set_page_config(page_title=f'{SERVICE_NAME} · 고령운전자 안전경로', page_icon='🛡️', layout='wide')
+LOGO_PNG = 'assets/miriro_icon.png'
+st.set_page_config(page_title=f'{SERVICE_NAME} · 고령운전자 안전경로',
+                   page_icon=LOGO_PNG if os.path.exists(LOGO_PNG) else '🛣️', layout='wide')
 
 # ---------- 아이콘 (선 아이콘, 24×24) ----------
 I_SHIELD = ('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1'
@@ -102,6 +108,15 @@ I_ALERT = ('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2
            '<path d="M12 9v4"/><path d="M12 17h.01"/>')
 I_CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 I_PIN = '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>'
+
+
+# 미리로 로고: 크림색 둥근 네모 + 파란 길(꺾인 선) + 주황 점
+LOGO_BLUE, LOGO_CREAM, LOGO_ORANGE = '#23479E', '#F4F2ED', '#F5A524'
+LOGO_SVG = (f'<svg class="logo-ic" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
+            f'<rect width="48" height="48" rx="11" fill="{LOGO_CREAM}"/>'
+            f'<path d="M28.5 9.5V18.5L19.5 29.5V39" fill="none" stroke="{LOGO_BLUE}" stroke-width="5.2" '
+            f'stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<circle cx="15.5" cy="14.5" r="4.2" fill="{LOGO_ORANGE}"/></svg>')
 
 
 def icon(path, size=24, color='currentColor', sw=2):
@@ -365,6 +380,29 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
 .brand > svg { width:1.7rem; height:1.7rem; }
 .fact svg, .c-title svg { width:1.1rem; height:1.1rem; }
 .a-ic svg { width:2rem; height:2rem; }
+/* ===== v0.3.1 ===== */
+/* 미리로 로고: 파란 바탕 + 크림색 아이콘 + 흰 글씨 */
+.logo { display:inline-flex; align-items:center; gap:.5rem; background:#23479E; border-radius:.8rem;
+        padding:.28rem .95rem .28rem .3rem; flex:none; box-shadow:0 2px 8px rgba(35,71,158,.25); }
+.logo-ic { width:2.05rem; height:2.05rem; flex:none; display:block; }
+.logo .b-name { color:#fff; font-size:1.5rem; font-weight:900; letter-spacing:.06em; line-height:1; }
+.brand { gap:.8rem; } .brand .b-sub { line-height:1.35; }
+/* 출발·도착 글씨 크게 (다른 글씨와 같은 rem 비율로 커짐) */
+.st-key-q_o label p, .st-key-q_d label p { font-size:1.3rem !important; font-weight:800 !important; color:#1B1F24 !important; }
+.st-key-panel_in .st-key-q_o div[data-baseweb="input"], .st-key-panel_in .st-key-q_d div[data-baseweb="input"] { min-height:3.3rem; }
+.st-key-panel_in .st-key-q_o input, .st-key-panel_in .st-key-q_d input { font-size:1.22rem !important; }
+/* 오른쪽 경로 카드: 카드 전체가 버튼 (투명 버튼을 카드 위에 덮음) */
+[class*="st-key-rtc_"] { position:relative; }
+[class*="st-key-rtc_"] [data-testid="stElementContainer"]:has(.stButton) { position:absolute !important; inset:0; z-index:3; margin:0 !important; }
+[class*="st-key-rtc_"] .stButton, [class*="st-key-rtc_"] .stButton div, [class*="st-key-rtc_"] .stButton button { width:100%; height:100%; }
+[class*="st-key-rtc_"] .stButton button { opacity:0; cursor:pointer; min-height:0; }
+[class*="st-key-rtc_"] .rt { height:100%; box-sizing:border-box; transition:border-color .15s, box-shadow .15s, transform .1s; }
+[class*="st-key-rtc_"]:hover .rt { border-color:#1F5FBF; box-shadow:0 4px 14px rgba(31,95,191,.18); }
+[class*="st-key-rtc_"]:active .rt { transform:scale(.98); }
+.rt-go { margin-top:.35rem; font-size:.88rem; font-weight:700; color:#1F5FBF; }
+.st-key-rt_cards [data-testid="stHorizontalBlock"] { gap:.6rem; }
+/* 화면 맞춤 스크립트가 들어 있는 칸은 보이지 않게 */
+.st-key-fitjs { position:absolute !important; width:0; height:0; overflow:hidden; }
 """
             # 화면 맞춤: 지도·패널 높이를 창 높이에 맞춤 (글씨 크기는 그대로)
             f'html {{ font-size: clamp({FONT_MIN_PX}px, min({FONT_VW}vw, {FONT_VH}vh), {FONT_MAX_PX}px) !important; }}'
@@ -509,7 +547,7 @@ for k, v in {'o': None, 'o_label': None, 'o_name': None, 'd': None, 'd_label': N
              'last_click': None, 'msg': None, 'fac_cat': None,
              'page': '경로 추천', 'show_risk': False,
              'lam_custom': False, 'lam_val': MODES['balance']['lam'],
-             'step': 0, 'autoplay': False, 'step_t': 0.0, 'arrived_t': 0.0}.items():
+             'step': 0, 'gsel': 'safe', 'autoplay': False, 'step_t': 0.0, 'arrived_t': 0.0}.items():
     ss.setdefault(k, v)
 
 
@@ -592,7 +630,7 @@ def reset_all():
     set_place('o', None)
     set_place('d', None)
     ss.fac_cat = None
-    ss.step, ss.autoplay, ss.arrived_t = 0, False, 0.0
+    ss.step, ss.autoplay, ss.arrived_t, ss.gsel = 0, False, 0.0, 'safe'
     ss.pop('mode', None)                 # 경로 종류도 기본(균형 잡힌 길)으로
 
 
@@ -611,8 +649,8 @@ def on_fac_pick():
 
 # ---------- 공통 머리말 + 탭 ----------
 h1, h2, h3 = st.columns([1.25, 2, 1.1], vertical_alignment='center')
-h1.markdown(f'<div class="brand">{icon(I_SHIELD_CHECK, 34, BLUE)}<div>'
-            f'<div class="b-name">{esc(SERVICE_NAME)}</div><div class="b-sub">{esc(SERVICE_SUB)}</div></div></div>',
+h1.markdown(f'<div class="brand"><div class="logo">{LOGO_SVG}<span class="b-name">{esc(SERVICE_NAME)}</span></div>'
+            f'<div class="b-sub">{esc(SERVICE_SUB)}</div></div>',
             unsafe_allow_html=True)
 h2.radio('화면', ['경로 추천', '위험지도', '연구 결과'], key='page', horizontal=True, label_visibility='collapsed')
 h3.markdown(f'<div class="b-team">{esc(TEAM)}<span class="badge">초안 {APP_VERSION} · 연구용</span></div>',
@@ -674,8 +712,9 @@ class FillFrame(MacroElement):
         self.pad = int(pad)
 
 
-def route_map(res, near, step=None):
-    """step: 지금 안내 중인 단계(dict) → 그 구간을 강조하고 지도를 그쪽으로 옮김"""
+def route_map(res, near, step=None, which='safe'):
+    """step: 지금 안내 중인 단계(dict) → 그 구간을 강조하고 지도를 그쪽으로 옮김
+    which: 'plain'이면 가장 짧은 길을 파란 선(안내하는 길)으로, 안전경로를 점선으로 그림"""
     m = base_map()
     bounds, pad = None, (30, 30)
     if ss.show_risk:
@@ -687,16 +726,23 @@ def route_map(res, near, step=None):
         p, s = res['plain'], res['safe']
         same = p.links == s.links
         # 위험 구간 강조: 가까운 길 = 지나는 4·5등급, 그 외 = 일반경로에서 피한 4·5등급
-        halo = [i for g in res['caution'] for i in g['links']] if near else res['avoided_links']
+        plain_on = which == 'plain' and not near
+        if near:
+            halo = [i for g in res['caution'] for i in g['links']]
+        elif plain_on:                                   # 가장 짧은 길로 안내: 그 길에서 조심할 4·5등급
+            halo = [i for g in E.road_groups(p.links) for i in g['links']]
+        else:
+            halo = res['avoided_links']
         for i in halo:
             folium.PolyLine(E.L.latlon.iat[i], color=GRADE_COLOR[int(E.L.risk_grade.iat[i])],
                             weight=16, opacity=0.38).add_to(m)
+        main, other = (p, s) if plain_on else (s, p)
         if not near and not same:
-            folium.PolyLine(p.coords, color=PLAIN_COLOR, weight=6, opacity=0.85, dash_array='10 10',
-                            tooltip='일반경로 (가장 짧은 길)').add_to(m)
-        folium.PolyLine(s.coords, color='white', weight=12, opacity=0.9).add_to(m)
-        folium.PolyLine(s.coords, color=BLUE, weight=7, opacity=0.95,
-                        tooltip='가까운 길' if near else '안전경로 (추천)').add_to(m)
+            folium.PolyLine(other.coords, color=PLAIN_COLOR, weight=6, opacity=0.85, dash_array='10 10',
+                            tooltip='안전경로 (추천)' if plain_on else '일반경로 (가장 짧은 길)').add_to(m)
+        folium.PolyLine(main.coords, color='white', weight=12, opacity=0.9).add_to(m)
+        folium.PolyLine(main.coords, color=BLUE, weight=7, opacity=0.95,
+                        tooltip='가까운 길' if near else ('가장 짧은 길' if plain_on else '안전경로 (추천)')).add_to(m)
         if step:                                         # 지금 안내 중인 구간
             seg = [pt for i in step['links'] for pt in E.L.latlon.iat[i]]
             folium.PolyLine(seg, color=NOW_COLOR, weight=14, opacity=0.9).add_to(m)
@@ -775,6 +821,12 @@ def steps_list(steps, k, dest):
     return f'<div class="dir">{rows}</div>'
 
 
+def start_guide(which):
+    """오른쪽 경로 카드를 누르면: 그 길(안전한 길 / 가장 짧은 길)로 안내 1단계부터 시작"""
+    ss.gsel = which
+    ss.step, ss.step_t, ss.autoplay, ss.arrived_t = 1, time.time(), False, 0.0
+
+
 def step_go(n, total):
     """n = 0: 안내 전 / 1..total: 안내 중 / total+1: 도착"""
     ss.step = max(0, min(total + 1, n))
@@ -803,12 +855,12 @@ def arrived_card(dest):
             f'<div class="a-sub">안내를 마쳤어요<br>{left}초 뒤 처음 화면으로 돌아가요</div></div>')
 
 
-def guide_block(steps, dest):
+def guide_block(steps, dest, name=''):
     """차례대로 안내: 시작 전엔 버튼, 시작 후엔 '지금 안내' 카드 + 이전/다음/자동, 마지막 다음엔 도착 화면"""
     total = len(steps)
     k = ss.step
     if k == 0:
-        st.button(f'안내 시작  ·  {total}단계', icon=':material/navigation:', type='primary',
+        st.button(f'{name + " " if name else ""}안내 시작  ·  {total}단계', icon=':material/navigation:', type='primary',
                   key='g_start', on_click=step_go, args=(1, total), width='stretch')
     elif k > total:                                    # 도착
         st.markdown(arrived_card(dest), unsafe_allow_html=True)
@@ -861,6 +913,7 @@ def results_panel(res, near, steps):
     if steps and ss.step > len(steps):               # 도착: 도착 안내만 크게
         guide_block(steps, dest)
         return
+    plain_on = ss.gsel == 'plain' and not near         # 가장 짧은 길 카드를 눌러 그 길로 안내 중
     if near:
         ((tp_, live_p),) = route_minutes(p)
         alt = E.compare(ss.o, ss.d, MODES['balance']['lam']) if not ss.lam_custom else None
@@ -903,24 +956,36 @@ def results_panel(res, near, steps):
               else '피할 수 있는 위험 구간은 없어요')
     if ss.step:                                         # 안내 중: 지금 안내를 맨 위, 요약은 한 줄로
         guide_block(steps, dest)
-        st.markdown(f'<div class="mini"><span>{tag}<br>도착 {arrive_at(t_s)}</span>'
-                    f'<b>약 {mins(t_s)} · {dist_txt(s.dist_m)}</b></div>', unsafe_allow_html=True)
-        st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
+        if plain_on:
+            st.markdown(f'<div class="mini"><span>가장 짧은 길<br>도착 {arrive_at(t_p)}</span>'
+                        f'<b>약 {mins(t_p)} · {dist_txt(p.dist_m)}</b></div>', unsafe_allow_html=True)
+            st.markdown(caution_block(E.road_groups(p.links), '이 길에서 조심할 곳'), unsafe_allow_html=True)
+        else:
+            st.markdown(f'<div class="mini"><span>{tag}<br>도착 {arrive_at(t_s)}</span>'
+                        f'<b>약 {mins(t_s)} · {dist_txt(s.dist_m)}</b></div>', unsafe_allow_html=True)
+            st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
         return
     st.markdown(
         f'<div class="hero"><span class="h-tag">{tag}</span><div class="h-title">{title}</div>'
         f'<div class="h-big">약 {mins(t_s)}<span>{dist_txt(s.dist_m)} · 도착 {arrive_at(t_s)}</span></div>'
         f'<div class="h-live">{live_label(live_s)}</div>'
         f'<div class="facts"><div class="fact">{icon(I_CLOCK, 22, "#3D434C")}<span>{f_time}</span></div>'
-        f'<div class="fact">{icon(I_SHIELD_CHECK, 22, GREEN)}<span>{f_risk}</span></div></div></div>'
-        + ('' if same else
-           f'<div class="routes"><div class="rt on"><div class="rt-name">안전한 길 · 추천</div>'
-           f'<div class="rt-time">{mins(t_s)}</div>'
-           f'<div class="rt-meta">{dist_txt(s.dist_m)}<br>위험 구간 {s.high}곳</div></div>'
-           f'<div class="rt"><div class="rt-name">가장 짧은 길</div><div class="rt-time">{mins(t_p)}</div>'
-           f'<div class="rt-meta">{dist_txt(p.dist_m)}<br><span class="bad">위험 구간 {p.high}곳</span></div></div></div>'),
+        f'<div class="fact">{icon(I_SHIELD_CHECK, 22, GREEN)}<span>{f_risk}</span></div></div></div>',
         unsafe_allow_html=True)
-    guide_block(steps, dest)
+    if not same:                                        # 경로 카드 2개: 카드를 누르면 그 길로 바로 안내 시작
+        cards = [('safe', '안전한 길 · 추천', t_s, s, f'위험 구간 {s.high}곳'),
+                 ('plain', '가장 짧은 길', t_p, p, f'<span class="bad">위험 구간 {p.high}곳</span>')]
+        with st.container(key='rt_cards'):
+            for col, (w, name, t_, r_, risk_txt) in zip(st.columns(2), cards):
+                with col, st.container(key=f'rtc_{w}'):
+                    on = ' on' if ss.gsel == w else ''
+                    st.markdown(f'<div class="rt{on}"><div class="rt-name">{name}</div>'
+                                f'<div class="rt-time">{mins(t_)}</div>'
+                                f'<div class="rt-meta">{dist_txt(r_.dist_m)}<br>{risk_txt}</div>'
+                                f'<div class="rt-go">눌러서 안내 시작 ›</div></div>', unsafe_allow_html=True)
+                    st.button(f'{name} 안내 시작', key=f'rtb_{w}', on_click=start_guide, args=(w,),
+                              width='stretch')
+    guide_block(steps, dest, '' if same else ('가장 짧은 길' if plain_on else '안전한 길'))
     st.markdown(caution_block(res['caution'], '이 길에서 조심할 곳'), unsafe_allow_html=True)
     if res['avoided']:
         with st.expander(f'피한 위험 도로 보기 ({len(res["avoided"])}곳)'):
@@ -942,7 +1007,7 @@ def input_panel():
     st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
     for w, title in [('o', '출발'), ('d', '도착')]:
         st.text_input(title, key=f'q_{w}', on_change=on_query, args=(w,),
-                      placeholder='장소 이름이나 주소 입력 후 Enter (예: 청량리역)')
+                      placeholder='장소·주소 입력 후 Enter (예: 청량리역)')
         res = ss[f'res_{w}']
         if res:                                          # 검색 결과가 여러 개: 목록에서 고르기
             key = f'pick_{w}_{ss.pick_ver}'
@@ -987,8 +1052,9 @@ def route_view(lam, near):
     ok = res is not None and 'error' not in res
     route_key = (ss.o, ss.d, lam)
     if ss.get('route_key') != route_key:                 # 경로가 바뀌면 안내는 처음으로
-        ss.route_key, ss.step, ss.autoplay, ss.arrived_t = route_key, 0, False, 0.0
-    steps = E.directions(res['plain'] if near else res['safe']) if ok else []
+        ss.route_key, ss.step, ss.autoplay, ss.arrived_t, ss.gsel = route_key, 0, False, 0.0, 'safe'
+    which = 'plain' if (near or ss.gsel == 'plain') else 'safe'      # 안내할 길 (경로 카드로 고름)
+    steps = E.directions(res[which]) if ok else []
     if ss.autoplay and steps and time.time() - ss.get('step_t', 0) >= AUTOPLAY_SEC - 0.2:
         step_go(ss.step + 1, len(steps))                 # 자동 재생: 다음 단계로 (마지막 다음은 도착)
     if ss.arrived_t and time.time() - ss.arrived_t >= FINISH_SEC:   # 도착 몇 초 뒤 처음 화면으로
@@ -1001,10 +1067,15 @@ def route_view(lam, near):
     c_map, c_res = st.columns([1.6, 1], gap='medium')
     with c_map:
         with st.container(key='route_map_box'):        # 이 칸 안의 지도 높이를 창 높이에 맞춤 (CSS --map-h)
-            out = st_folium(route_map(res, near, steps[k - 1] if k else None), height=MAP_H,
+            out = st_folium(route_map(res, near, steps[k - 1] if k else None, which), height=MAP_H,
                             use_container_width=True, returned_objects=['last_clicked'], key='map')
         if near:
             lg = (f'<span><i style="background:{BLUE}"></i>가까운 길</span>'
+                  f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>조심할 구간</span>')
+        elif which == 'plain':
+            lg = (f'<span><i style="background:{BLUE}"></i>가장 짧은 길</span>'
+                  f'<span><i style="background:repeating-linear-gradient(90deg,{PLAIN_COLOR} 0 8px,transparent 8px 14px)">'
+                  f'</i>안전경로</span>'
                   f'<span><i style="background:{GRADE_COLOR[5]};opacity:.5;height:.7rem"></i>조심할 구간</span>')
         else:
             lg = (f'<span><i style="background:{BLUE}"></i>안전경로</span>'
@@ -1249,5 +1320,44 @@ def research_page():
                '전국전통시장표준데이터, 동대문구 장기요양기관 현황.')
 
 
+# ---------- 화면 자동 맞춤 ----------
+# 노트북마다(해상도·Windows 배율·브라우저 배율) 창 높이가 달라서, 왼쪽·오른쪽 패널 내용이 칸보다 길면 아래가 잘려 보임.
+# 아래 스크립트가 패널 내용이 칸에 다 들어갈 때까지 글씨 기준 크기(1rem)를 0.5px씩 줄임 → 글씨·버튼·여백이 같은 비율로 작아짐.
+#   - 창 크기를 바꾸거나 화면 내용이 바뀌면 다시 맞춤 (원래 크기에서 다시 시작하므로 커질 수도 있음)
+#   - '전체 안내 목록'처럼 펼친 칸이 있는 패널은 줄이지 않음 (그때는 패널 안에서 스크롤)
+#   - 원래 크기의 FIT_FLOOR배까지만 줄임
+FIT_JS = '''<script>
+(function () {
+  var P = window.parent, D = P.document;
+  if (D.getElementById('miriro-fit')) { if (P.__miriroFit) P.__miriroFit(); return; }
+  var s = D.createElement('script'); s.id = 'miriro-fit';
+  s.textContent = "(" + function (MIN, MAX, VW, VH, FLOOR) {
+    var D = document, root = D.documentElement, t = null;
+    function base() { return Math.max(MIN, Math.min(MAX, innerWidth * VW / 100, innerHeight * VH / 100)); }
+    function over() {
+      var hit = false;
+      ['.st-key-panel_in', '.st-key-panel_res'].forEach(function (k) {
+        var el = D.querySelector(k);
+        if (el && !el.querySelector('details[open]') && el.scrollHeight > el.clientHeight + 2) hit = true;
+      });
+      return hit;
+    }
+    function fit() {
+      var b = base(), f = b, n = 0;
+      root.style.setProperty('font-size', f + 'px', 'important');
+      while (over() && f > b * FLOOR && n < 60) { f -= 0.5; root.style.setProperty('font-size', f + 'px', 'important'); n++; }
+    }
+    function later() { clearTimeout(t); t = setTimeout(fit, 150); }
+    window.__miriroFit = later;
+    addEventListener('resize', later);
+    new MutationObserver(later).observe(D.body, {childList: true, subtree: true});
+    later(); setTimeout(fit, 900);
+  } + ")(%s, %s, %s, %s, %s);";
+  D.head.appendChild(s);
+})();
+</script>''' % (FONT_MIN_PX, FONT_MAX_PX, FONT_VW, FONT_VH, FIT_FLOOR)
+
 # ---------- 화면 고르기 ----------
 {'경로 추천': route_page, '위험지도': risk_page, '연구 결과': research_page}[ss.page]()
+with st.container(key='fitjs'):
+    components.html(FIT_JS, height=0)
