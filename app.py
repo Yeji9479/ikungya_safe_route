@@ -48,24 +48,27 @@ MODES = {
     'avoid':   {'label': ':material/shield: 위험을 더 피하는 길', 'lam': 1.5,
                 'desc': '조금 더 돌아가도 위험을 더 피함'},
 }
-# 화면 맞춤: 기준 글씨 크기(1rem)를 창 크기에 비례해서 키움 → 글씨·버튼·여백이 함께 커지고, 지도는 남는 공간을 채움
-#   (화면 전체를 zoom으로 키우는 방식은 스크롤·입력창·목록 위치 문제가 생겨서 쓰지 않음)
-#   1rem = min(창 너비 × FONT_VW%, 창 높이 × FONT_VH%), 단 FONT_MIN_PX ~ FONT_MAX_PX 사이
-#   - FONT_VW: 이보다 크면 오른쪽 안내 문장·입력 칸 예시 글자가 줄바꿈되거나 잘림
-#   - FONT_VH: 이보다 크면 오른쪽 결과 패널이 한 화면에 다 안 들어가 스크롤이 생김
-#   글씨를 더 키우고 싶으면 두 값을 조금씩 올리고, 스크롤·줄바꿈이 생기면 내리면 됨
-FONT_VW = 0.95
-FONT_VH = 1.52
-FONT_MIN_PX = 16                          # 작은 화면에서도 이보다 작아지지 않음 (20이면 낮은 화면에서 패널 아래가 잘림)
-FONT_MAX_PX = 34
+# 화면 맞춤 (기준 화면 고정): LG 그램 16인치 · 브라우저 배율 80%에서 보이는 모습을 '기본 크기'로 정하고,
+#   다른 화면에서는 그 모습을 그대로 확대·축소해서 보여 줌 → 어느 컴퓨터에서나 같은 배치·같은 비율
+#   글씨·버튼·여백·패널은 모두 rem 단위라, 기준 글씨 크기(1rem) 하나만 창 크기에 비례시키면 화면 전체가 같은 비율로 바뀜
+#   1rem = REF_REM × min(창 너비 / REF_W, 창 높이 / REF_H)
+#   REF_W, REF_H: 기준 화면(그램 16인치 · 80%)에서 브라우저 안쪽 크기(px)
+#     확인 방법: 그 노트북 크롬에서 앱을 열고 F12 → Console 탭 → innerWidth + ' x ' + innerHeight 입력 → 나온 숫자를 여기에
+#   REF_REM: 기준 화면에서의 기준 글씨 크기(px). 글씨를 키우려면 올리고, 아래가 잘리면 내리면 됨
+REF_W, REF_H = 2133, 1187                 # 그램 16인치(2560×1600, Windows 배율 150%) · 브라우저 80% · 크롬 창 최대화 기준 추정값
+REF_REM = 18
+FONT_VW = round(REF_REM / REF_W * 100, 4)  # = 창 너비의 몇 %
+FONT_VH = round(REF_REM / REF_H * 100, 4)  # = 창 높이의 몇 %
+FONT_MIN_PX = 12                          # 아주 작은 창에서 글씨가 읽기 어렵게 작아지지 않도록 (이 아래로는 비율이 깨짐)
+FONT_MAX_PX = 40
 # 지도 높이 = 창 높이 − MAP_OFFSET_REM (단, MAP_MIN_PX보다 작아지지 않음). 글씨와 함께 커지도록 rem 단위
 #   화면 아래가 조금 잘리면 MAP_OFFSET_REM을 키우고, 아래에 빈칸이 남으면 줄이면 됨
 MAP_OFFSET_REM = 11.25                    # 지도를 뺀 나머지(머리말·범례·아래 안내 줄) 높이
 MAP_MIN_PX = 420                          # 창이 아주 작을 때 지도 최소 높이
 LEGEND_REM = 3.6                          # 지도 아래 범례 줄 + 사이 간격 높이 (양쪽 패널 높이 = 지도 + 이 값)
-# 자동 맞춤: 왼쪽·오른쪽 패널 내용이 칸보다 길면 글씨 기준 크기를 조금씩 줄여 한 화면에 다 보이게 함
-#   (LG 그램 16인치 · 브라우저 배율 80% 등 화면마다 높이가 달라도 잘리지 않게). 원래 크기의 FIT_FLOOR배 아래로는 안 줄임
-FIT_FLOOR = 0.8
+# 안전장치: 기준 화면과 가로·세로 비율이 많이 다른 창에서 패널 내용이 칸보다 길면 기준 글씨 크기를 조금씩 줄임
+#   원래 크기의 FIT_FLOOR배 아래로는 안 줄임
+FIT_FLOOR = 0.85
 MAP_H = 560                               # 처음 그릴 때 쓰는 지도 높이(px). 화면이 뜨면 위 규칙으로 바로 맞춰짐
 # 위험지도 탭: 지도 높이 = 창 높이 − RISK_OFFSET_REM, 단 오른쪽 설명 칸 길이(RISK_MAP_MAX_REM)보다 길어지지 않게
 #   오른쪽 칸도 같은 높이에서 끝나고, 넘치면 오른쪽 칸 안에서만 스크롤
@@ -113,7 +116,7 @@ I_PIN = '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 1
 # 미리로 로고: 크림색 둥근 네모 + 파란 길(꺾인 선) + 주황 점
 LOGO_BLUE, LOGO_CREAM, LOGO_ORANGE = '#23479E', '#F4F2ED', '#F5A524'
 LOGO_SVG = (f'<svg class="logo-ic" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
-            f'<rect width="48" height="48" rx="11" fill="{LOGO_CREAM}"/>'
+            f'<rect x=".75" y=".75" width="46.5" height="46.5" rx="11" fill="{LOGO_CREAM}" stroke="#E2DED4" stroke-width="1.5"/>'
             f'<path d="M28.5 9.5V18.5L19.5 29.5V39" fill="none" stroke="{LOGO_BLUE}" stroke-width="5.2" '
             f'stroke-linecap="round" stroke-linejoin="round"/>'
             f'<circle cx="15.5" cy="14.5" r="4.2" fill="{LOGO_ORANGE}"/></svg>')
@@ -381,12 +384,9 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
 .fact svg, .c-title svg { width:1.1rem; height:1.1rem; }
 .a-ic svg { width:2rem; height:2rem; }
 /* ===== v0.3.1 ===== */
-/* 미리로 로고: 파란 바탕 + 크림색 아이콘 + 흰 글씨 */
-.logo { display:inline-flex; align-items:center; gap:.5rem; background:#23479E; border-radius:.8rem;
-        padding:.28rem .95rem .28rem .3rem; flex:none; box-shadow:0 2px 8px rgba(35,71,158,.25); }
-.logo-ic { width:2.05rem; height:2.05rem; flex:none; display:block; }
-.logo .b-name { color:#fff; font-size:1.5rem; font-weight:900; letter-spacing:.06em; line-height:1; }
-.brand { gap:.8rem; } .brand .b-sub { line-height:1.35; }
+/* 미리로 로고: 아이콘(크림색 네모 + 파란 길 + 주황 점) + 글자 (예전 안심길처럼 배경 없음) */
+.logo-ic { width:2.3rem; height:2.3rem; flex:none; display:block; filter:drop-shadow(0 1px 2px rgba(16,24,40,.18)); }
+.brand .b-name { font-weight:900; letter-spacing:.04em; }
 /* 출발·도착 글씨 크게 (다른 글씨와 같은 rem 비율로 커짐) */
 .st-key-q_o label p, .st-key-q_d label p { font-size:1.3rem !important; font-weight:800 !important; color:#1B1F24 !important; }
 .st-key-panel_in .st-key-q_o div[data-baseweb="input"], .st-key-panel_in .st-key-q_d div[data-baseweb="input"] { min-height:3.3rem; }
@@ -649,8 +649,8 @@ def on_fac_pick():
 
 # ---------- 공통 머리말 + 탭 ----------
 h1, h2, h3 = st.columns([1.25, 2, 1.1], vertical_alignment='center')
-h1.markdown(f'<div class="brand"><div class="logo">{LOGO_SVG}<span class="b-name">{esc(SERVICE_NAME)}</span></div>'
-            f'<div class="b-sub">{esc(SERVICE_SUB)}</div></div>',
+h1.markdown(f'<div class="brand">{LOGO_SVG}<div>'
+            f'<div class="b-name">{esc(SERVICE_NAME)}</div><div class="b-sub">{esc(SERVICE_SUB)}</div></div></div>',
             unsafe_allow_html=True)
 h2.radio('화면', ['경로 추천', '위험지도', '연구 결과'], key='page', horizontal=True, label_visibility='collapsed')
 h3.markdown(f'<div class="b-team">{esc(TEAM)}<span class="badge">초안 {APP_VERSION} · 연구용</span></div>',
