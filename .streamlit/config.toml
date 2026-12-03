@@ -1,0 +1,10 @@
+# 화면 색·글꼴 기본값 (app.py의 CSS와 함께 씀)
+[theme]
+base = "light"
+primaryColor = "#1F5FBF"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#1B1F24"
+
+[browser]
+gatherUsageStats = false

@@ -15,6 +15,7 @@ import numpy as np, pandas as pd, networkx as nx
 from scipy.spatial import cKDTree
 
 MAX_SNAP_M = 300          # 클릭 지점과 노드가 이보다 멀면 '범위 밖'
+ETA_SPEED_FACTOR = 0.5    # 예상 시간: 제한속도의 이 비율로 달린다고 가정 (신호·정체 대략 반영, 실시간 아님)
 
 # ---------- 좌표 변환: EPSG:5186 (GRS80 횡메르카토르) ↔ WGS84 ----------
 _A = 6378137.0; _F = 1 / 298.257222101; _E2 = _F * (2 - _F); _EP2 = _E2 / (1 - _E2)
@@ -205,6 +206,70 @@ class Engine:
     def items_iter(self):
         return self._search_items
 
+    def search_items(self):
+        """검색 상자 목록: [{'label', 'node', 'keys'}] (생활시설 먼저, 다음 도로. 이름이 겹치면 앞의 것)"""
+        if not hasattr(self, '_search_items'):
+            self._build_search()
+        seen, out = set(), []
+        for it in self._search_items:
+            if it['label'] not in seen:
+                seen.add(it['label']); out.append(it)
+        return out
+
+    # ---------- 차례대로 안내 ----------
+    @staticmethod
+    def _turn_word(d):
+        """d: 진행 방위 변화(도, +는 오른쪽)"""
+        a = abs(d)
+        if a < 25:  return '직진'
+        side = '오른쪽' if d > 0 else '왼쪽'
+        if a < 50:  return f'{side}으로 살짝'
+        if a < 150: return '우회전' if d > 0 else '좌회전'
+        return 'U턴'
+
+    def directions(self, route, min_step_m=40):
+        """경로를 '도로 이름이 바뀌는 곳'마다 끊어 안내 문장 목록으로"""
+        L = self.L
+        idx = [i for i in route.links if not self.internal[i]] or list(route.links)
+        steps = []                       # [도로명, 길이, 최고 위험등급, 첫 LINK, 끝 LINK, LINK 목록]
+        for i in idx:
+            name = L.at[i, 'ROAD_NAME']
+            if steps and steps[-1][0] == name:
+                s = steps[-1]; s[1] += L.at[i, 'LENGTH']; s[2] = max(s[2], L.at[i, 'risk_grade']); s[4] = i; s[5].append(i)
+            else:
+                steps.append([name, float(L.at[i, 'LENGTH']), int(L.at[i, 'risk_grade']), i, i, [i]])
+        # 아주 짧은 구간(교차로 앞뒤 조각)은 앞 구간에 붙임
+        merged = []
+        for s in steps:
+            if merged and s[1] < min_step_m and s is not steps[-1]:
+                m = merged[-1]; m[1] += s[1]; m[2] = max(m[2], s[2]); m[4] = s[4]; m[5] += s[5]
+            else:
+                merged.append(s)
+        out = []
+        for k, (name, length, grade, first, last, links) in enumerate(merged):
+            if k == 0:
+                w, act = '출발', '출발해서'
+            else:
+                d = (self.h_start[first] - self.h_end[merged[k-1][4]] + 540) % 360 - 180
+                w = self._turn_word(d)
+                act = {'직진': '직진해서', 'U턴': 'U턴해서'}.get(w, f'{w} 꺾어' if w.endswith('살짝') else f'{w}해서')
+            road = name if name != '이름 없는 도로' else '골목길'
+            out.append({'text': f'{act} {road} 따라', 'act': act, 'turn': w, 'road': road,
+                        'meters': round(length), 'grade': int(grade), 'links': links})
+        return out
+
+    def eta_speeds(self, route):
+        """구간별 대략 주행속도(km/h). 제한속도 정보가 없으면 30 km/h로 봄"""
+        sub = self.L.iloc[route.links]
+        lim = sub['MAX_SPD'] if 'MAX_SPD' in sub else pd.Series(30.0, index=sub.index)
+        lim = lim.fillna(30).where(lim > 10, 30)                 # 10 이하는 값이 비어 있는 것으로 보고 30 km/h
+        return (lim * ETA_SPEED_FACTOR).clip(lower=15)           # 실제 평균 주행속도 (최소 15 km/h)
+
+    def eta_minutes(self, route):
+        """대략적인 예상 시간(분). 실시간 교통은 반영하지 않음"""
+        sub = self.L.iloc[route.links]
+        return float((sub['LENGTH'] / 1000 / self.eta_speeds(route)).sum() * 60)
+
     # 클릭 좌표 → 노드
     def snap(self, lat, lon):
         x, y = to5186(lat, lon)
@@ -238,15 +303,36 @@ class Engine:
         pct = lambda a, b: (a / b - 1) * 100 if b else 0.0
         warn = (self.L.iloc[s.links].query('risk_grade >= 4')
                 .sort_values('risk_h', ascending=False).head(5)[['ROAD_NAME', 'risk_grade', 'LENGTH']])
+        on_safe, on_plain = set(s.links), set(p.links)
         return {'plain': p, 'safe': s, 'lam': lam,
                 'detour_pct': pct(s.dist_m, p.dist_m), 'risk_cut_pct': -pct(s.risk, p.risk),
-                'high_cut': p.high - s.high, 'warnings': warn}
+                'high_cut': p.high - s.high, 'warnings': warn,
+                # 일반경로에는 있지만 안전경로에서는 빠진 4·5등급 구간 (추천 이유)
+                'avoided': self.road_groups([i for i in p.links if i not in on_safe]),
+                'avoided_links': [i for i in p.links if i not in on_safe and self.L.risk_grade.iat[i] >= 4],
+                # 안전경로에 남아 있는 4·5등급 구간 (조심할 곳)
+                'caution': self.road_groups(s.links)}
+
+    def road_groups(self, idx, min_grade=4):
+        """LINK 목록 중 min_grade 이상을 도로 이름별로 묶음 → [{'road', 'grade'(최고), 'length_m', 'links'}]
+        위험등급 높은 순, 같으면 길이 긴 순"""
+        sub = self.L.iloc[list(idx)]
+        sub = sub[sub['risk_grade'] >= min_grade]
+        out = []
+        for road, g in sub.groupby('ROAD_NAME', sort=False):
+            out.append({'road': road, 'grade': int(g['risk_grade'].max()),
+                        'length_m': float(g['LENGTH'].sum()), 'links': g.index.tolist()})
+        out.sort(key=lambda r: (-r['grade'], -r['length_m']))
+        return out
 
 def load_engine(gpkg_path, facilities_csv=None, turn_csv=None, strict_uturn=False):
     con = sqlite3.connect(gpkg_path)
     tn = pd.read_sql("select table_name from gpkg_contents where data_type='features'", con).table_name[0]
+    have = set(pd.read_sql(f'pragma table_info("{tn}")', con)['name'])
+    # 위험지도 설명용 속성 (파일에 있을 때만 읽음)
+    extra = [c for c in ['LANES', 'MAX_SPD', 'acc_cnt_2324', 'acc_cnt_2025', 'accident_2325'] if c in have]
     df = pd.read_sql(f'select geom, LINK_ID, F_NODE, T_NODE, LENGTH, ROAD_NAME, in_ddm, train, '
-                     f'risk_score, risk_h, risk_grade from "{tn}"', con)
+                     f'risk_score, risk_h, risk_grade' + ''.join(f', "{c}"' for c in extra) + f' from "{tn}"', con)
     con.close()
     for c in ['LINK_ID', 'F_NODE', 'T_NODE']:
         df[c] = df[c].astype('int64')
