@@ -30,7 +30,7 @@ import live_api
 SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
 TEAM = '7조 아이쿵야'
-APP_VERSION = 'v1.0.0'                      # 저작권 등록 버전
+APP_VERSION = 'v1.0.1'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -70,6 +70,12 @@ LEGEND_REM = 3.6                          # 지도 아래 범례 줄 + 사이 �
 # 안전장치: 기준 화면과 가로·세로 비율이 많이 다른 창에서 패널 내용이 칸보다 길면 기준 글씨 크기를 조금씩 줄임
 #   원래 크기의 FIT_FLOOR배 아래로는 안 줄임
 FIT_FLOOR = 0.85
+# 휴대폰·좁은 화면(창 너비 MOBILE_MAX_W px 이하)에서는 위의 '기준 화면 비율 맞춤'을 끄고 모바일 모드로 보여 줌
+#   - 글씨는 MOBILE_REM_PX로 고정(줄이지 않음), 칸은 위아래로 쌓이고 패널은 자르지 않고 페이지를 스크롤
+#   - 지도 높이는 화면 높이의 MOBILE_MAP_VH %
+MOBILE_MAX_W = 900
+MOBILE_REM_PX = 17
+MOBILE_MAP_VH = 60
 MAP_H = 560                               # 처음 그릴 때 쓰는 지도 높이(px). 화면이 뜨면 위 규칙으로 바로 맞춰짐
 # 위험지도 탭: 지도 높이 = 창 높이 − RISK_OFFSET_REM, 단 오른쪽 설명 칸 길이(RISK_MAP_MAX_REM)보다 길어지지 않게
 #   오른쪽 칸도 같은 높이에서 끝나고, 넘치면 오른쪽 칸 안에서만 스크롤
@@ -415,6 +421,14 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
             f':root {{ --risk-h: clamp({MAP_MIN_PX}px, calc(100vh - {RISK_OFFSET_REM}rem), {RISK_MAP_MAX_REM}rem); }}'
             '.st-key-risk_map_box iframe { height: var(--risk-h) !important; }'
             '.st-key-risk_side { max-height: var(--risk-h); overflow-y: auto; }'
+            # 모바일 모드: 좁은 화면에서는 글씨 고정, 패널 높이 제한 없앰 (위 규칙보다 뒤에 있어야 이김)
+            f'@media (max-width: {MOBILE_MAX_W}px) {{'
+            f' html {{ font-size: {MOBILE_REM_PX}px !important; }}'
+            ' .st-key-panel_in, .st-key-panel_res { height: auto !important; max-height: none !important; overflow: visible !important; }'
+            f' .st-key-route_map_box iframe, .st-key-risk_map_box iframe {{ height: {MOBILE_MAP_VH}vh !important; }}'
+            ' .st-key-risk_side { max-height: none; overflow: visible; }'
+            ' .block-container, [data-testid="stMainBlockContainer"] { padding-left: .8rem !important; padding-right: .8rem !important; }'
+            '}'
             # 위험회피 강도 λ를 직접 정하는 중: 경로 종류 칸을 흐리게 (선택 표시도 없앰)
             + ('.st-key-mode { opacity:.4; }'
                '.st-key-mode div[role="radiogroup"] label:has(input:checked) '
@@ -1342,7 +1356,7 @@ FIT_JS = '''<script>
   var P = window.parent, D = P.document;
   if (D.getElementById('miriro-fit')) { if (P.__miriroFit) P.__miriroFit(); return; }
   var s = D.createElement('script'); s.id = 'miriro-fit';
-  s.textContent = "(" + function (MIN, MAX, VW, VH, FLOOR) {
+  s.textContent = "(" + function (MIN, MAX, VW, VH, FLOOR, MW, MREM) {
     var D = document, root = D.documentElement, t = null;
     function base() { return Math.max(MIN, Math.min(MAX, innerWidth * VW / 100, innerHeight * VH / 100)); }
     function over() {
@@ -1354,6 +1368,7 @@ FIT_JS = '''<script>
       return hit;
     }
     function fit() {
+      if (innerWidth <= MW) { root.style.setProperty('font-size', MREM + 'px', 'important'); return; }   // 모바일 모드: 줄이지 않음
       var b = base(), f = b, n = 0;
       root.style.setProperty('font-size', f + 'px', 'important');
       while (over() && f > b * FLOOR && n < 60) { f -= 0.5; root.style.setProperty('font-size', f + 'px', 'important'); n++; }
@@ -1363,10 +1378,10 @@ FIT_JS = '''<script>
     addEventListener('resize', later);
     new MutationObserver(later).observe(D.body, {childList: true, subtree: true});
     later(); setTimeout(fit, 900);
-  } + ")(%s, %s, %s, %s, %s);";
+  } + ")(%s, %s, %s, %s, %s, %s, %s);";
   D.head.appendChild(s);
 })();
-</script>''' % (FONT_MIN_PX, FONT_MAX_PX, FONT_VW, FONT_VH, FIT_FLOOR)
+</script>''' % (FONT_MIN_PX, FONT_MAX_PX, FONT_VW, FONT_VH, FIT_FLOOR, MOBILE_MAX_W, MOBILE_REM_PX)
 
 # ---------- 화면 고르기 ----------
 {'경로 추천': route_page, '위험지도': risk_page, '연구 결과': research_page}[ss.page]()

@@ -53,6 +53,14 @@ KAKAO_REST_KEY = "카카오 REST API 키"
 SEOUL_API_KEY = "서울 열린데이터광장 인증키"
 ```
 
+## 인터넷에 배포하기 (Streamlit Community Cloud)
+1. share.streamlit.io 에 GitHub 계정으로 로그인 → **Create app** → 이 저장소, 브랜치 `main`, 파일 `app.py` 선택
+2. **Advanced settings**에서 Python 3.11 선택
+3. 같은 화면의 **Secrets** 칸에 위 `secrets.toml` 내용(두 줄)을 붙여 넣기 → 키는 저장소에 올리지 않음
+4. Deploy → 생긴 주소(`https://○○.streamlit.app`)를 QR코드로 만들면 휴대폰에서 바로 열림
+- 휴대폰처럼 좁은 화면(900px 이하)에서는 자동으로 모바일 모드(글씨 17px 고정, 위아래로 쌓기)로 보임
+- 한동안 접속이 없으면 앱이 잠들어 처음 열 때 30초~1분 걸릴 수 있음 → 발표·전시 직전에 한 번 열어 두기
+
 ## 사용한 외부 자료
 - 데이터: TAAS 교통사고, 국가교통정보센터 ITS 표준노드링크·TURNINFO, 소상공인시장진흥공단 상가(상권)정보, 전국전통시장표준데이터, 동대문구 장기요양기관 현황
 - API: 카카오 로컬(장소 검색), 서울 열린데이터광장 실시간 도로소통정보
