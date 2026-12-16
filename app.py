@@ -31,7 +31,7 @@ SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
 TEAM = '서울여대 데이터사이언스학과 · 아이쿵야'
 GITHUB_URL = 'https://github.com/yeji9479/ikungya_safe_route'   # 화면 맨 아래 안내 줄에 링크로 보여 줌
-APP_VERSION = 'v1.0.2'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응 + 휴대폰 배치·안내 지도 다듬기
+APP_VERSION = 'v1.0.3'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응·배치 다듬기 + 사용법 안내 정리
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -312,6 +312,12 @@ iframe[title="streamlit_folium.st_folium"] { border-radius:20px; }
 .st-key-mode_m label p { font-size:1.12rem; font-weight:700; }
 .st-key-mode_m [data-testid="stCaptionContainer"] p { font-size:.9rem; color:#4A505A; font-weight:400; }
 .foot a { color:inherit; }
+.g-note { margin-top:.75rem; padding-top:.65rem; border-top:1px solid #E4E6EA; font-size:.92rem; color:#4A505A; line-height:1.5; }
+/* 휴대폰 사용법 (입력 칸 위): 흰 패널 안이라 연한 파란 바탕 */
+.st-key-guide_mob .card { background:#F3F7FE; border:none; box-shadow:none; padding:.85rem .95rem; margin:0; }
+.st-key-guide_mob .g-title { font-size:1.05rem; margin-bottom:.55rem; }
+.st-key-guide_mob .guide .step { font-size:.97rem; line-height:1.45; }
+.st-key-guide_mob .g-note { font-size:.88rem; margin-top:.6rem; padding-top:.55rem; }
 .foot { text-align:center; font-size:.72rem; color:#8A9099; margin-top:.3rem; }
 /* 출발·도착 입력 칸 (검색창) */
 .st-key-panel_in div[data-baseweb="input"] { min-height:3.1rem; background:#F6F7F9; border-radius:12px; }
@@ -447,11 +453,11 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
             ' .st-key-page label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none !important; }'
             ' .st-key-page label p { font-size: 1rem !important; white-space: nowrap; }'
             # 경로 종류: 왼쪽 패널 칸은 숨기고 지도 아래 칸을 보여 줌
-            ' .st-key-mode_desk { display: none !important; }'
+            ' .st-key-mode_desk, .st-key-guide_desk { display: none !important; }'
             ' .st-key-mode_mob { display: block !important; }'
             '}'
             # PC에서는 지도 아래 경로 종류 칸 숨김
-            f'@media (min-width: {MOBILE_MAX_W + 1}px) {{ .st-key-mode_mob {{ display: none !important; }} }}'
+            f'@media (min-width: {MOBILE_MAX_W + 1}px) {{ .st-key-mode_mob, .st-key-guide_mob {{ display: none !important; }} }}'
             # 위험회피 강도 λ를 직접 정하는 중: 경로 종류 칸을 흐리게 (선택 표시도 없앰)
             + ('.st-key-mode { opacity:.4; }'
                '.st-key-mode div[role="radiogroup"] label:has(input:checked) '
@@ -987,12 +993,14 @@ def caution_block(groups, title):
             f'{icon(I_ALERT, 22, AMBER)}{title}</div>{body}</div>')
 
 
-def start_panel():
-    st.markdown('<div class="card guide"><div class="g-title">출발지와 도착지를 정해 주세요</div><div class="steps">'
-                '<div class="step"><span class="num">1</span><span>왼쪽 칸에 장소 이름이나 주소를 입력하고 Enter</span></div>'
-                '<div class="step"><span class="num">2</span><span>지도에서 출발 → 도착 순서로 누르기</span></div>'
-                '<div class="step"><span class="num">3</span><span>왼쪽 <b>자주 가는 곳</b>에서 병원·시장 고르기</span></div>'
-                '</div></div>', unsafe_allow_html=True)
+def start_panel(where='desk'):
+    """사용법. where='desk': PC 오른쪽 결과 칸, 'mob': 휴대폰 입력 칸 위 (화면 너비에 따라 한쪽만 보임)"""
+    with st.container(key=f'guide_{where}'):
+        st.markdown('<div class="card guide"><div class="g-title">출발지와 도착지를 정해 주세요</div><div class="steps">'
+                    '<div class="step"><span class="num">1</span><span>장소 이름 입력 후 Enter</span></div>'
+                    '<div class="step"><span class="num">2</span><span>또는 지도에서 출발 → 도착 누르기</span></div>'
+                    '</div><div class="g-note">병원·시장·돌봄시설은 <b>자주 가는 곳</b> 버튼으로 바로 골라요</div>'
+                    '</div>', unsafe_allow_html=True)
 
 
 def results_panel(res, near, steps):
@@ -1102,9 +1110,10 @@ def results_panel(res, near, steps):
 def input_panel():
     """왼쪽: 어디로 가나요 → 자주 가는 곳 → 어떤 길로(PC만) → 설정"""
     st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
-    for w, title in [('o', '출발'), ('d', '도착')]:
-        st.text_input(title, key=f'q_{w}', on_change=on_query, args=(w,),
-                      placeholder='예: 청량리역 · 입력 후 Enter')
+    if ss.o is None or ss.d is None:                       # 휴대폰: 사용법을 제목 바로 아래에 (출발·도착을 다 정하면 숨김, PC는 오른쪽 칸)
+        start_panel('mob')
+    for w, title, ex in [('o', '출발', '예: 동부병원'), ('d', '도착', '예: 홍릉데이케어센터')]:   # 예시: 발표·시연 경로
+        st.text_input(title, key=f'q_{w}', on_change=on_query, args=(w,), placeholder=ex)
         res = ss[f'res_{w}']
         if res:                                          # 검색 결과가 여러 개: 목록에서 고르기
             key = f'pick_{w}_{ss.pick_ver}'
