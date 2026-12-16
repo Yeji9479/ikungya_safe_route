@@ -1,5 +1,5 @@
 """
-미리로 — 고령운전자 위험회피 안전경로 추천 웹 (7조 아이쿵야)
+미리로 — 고령운전자 위험회피 안전경로 추천 웹 (서울여대 데이터사이언스학과 아이쿵야)
 실행:  python -m streamlit run app.py
 화면:  위쪽 탭 [경로 추천] [위험지도] [연구 결과]
 데이터: data/ 폴더, 연구 결과 표: analysis/results/ (파일만 바꿔 끼우면 됨)
@@ -29,8 +29,9 @@ import live_api
 # ---------- 설정 (이름·숫자는 여기서만 바꾸면 됨) ----------
 SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
-TEAM = '7조 아이쿵야'
-APP_VERSION = 'v1.0.1'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응
+TEAM = '서울여대 데이터사이언스학과 · 아이쿵야'
+GITHUB_URL = 'https://github.com/yeji9479/ikungya_safe_route'   # 화면 맨 아래 안내 줄에 링크로 보여 줌
+APP_VERSION = 'v1.0.2'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응 + 휴대폰 배치·안내 지도 다듬기
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -75,7 +76,7 @@ FIT_FLOOR = 0.85
 #   - 지도 높이는 화면 높이의 MOBILE_MAP_VH %
 MOBILE_MAX_W = 900
 MOBILE_REM_PX = 17
-MOBILE_MAP_VH = 60
+MOBILE_MAP_VH = 50                        # 지도가 화면을 다 덮으면 손가락 스크롤이 지도에 걸려서 절반으로
 MAP_H = 560                               # 처음 그릴 때 쓰는 지도 높이(px). 화면이 뜨면 위 규칙으로 바로 맞춰짐
 # 위험지도 탭: 지도 높이 = 창 높이 − RISK_OFFSET_REM, 단 오른쪽 설명 칸 길이(RISK_MAP_MAX_REM)보다 길어지지 않게
 #   오른쪽 칸도 같은 높이에서 끝나고, 넘치면 오른쪽 칸 안에서만 스크롤
@@ -299,6 +300,18 @@ iframe[title="streamlit_folium.st_folium"] { border-radius:20px; }
 .mini { display:flex; justify-content:space-between; align-items:center; gap:.6rem; background:#F3F7FE; border-radius:14px; padding:.6rem .9rem; }
 .mini b { font-size:1.3rem; white-space:nowrap; } .mini span { font-size:.85rem; color:#3D434C; line-height:1.35; white-space:nowrap; }
 .st-key-mode, .st-key-mode > div { width:100% !important; }
+/* 휴대폰: 지도 아래 경로 종류 칸 (왼쪽 패널의 경로 종류와 같은 모양) */
+.st-key-mode_mob { background:#fff; border-radius:20px; padding:1rem 1.1rem !important; margin-top:.4rem; }
+.st-key-mode_mob .p-sub { margin:0 !important; line-height:1.4; }
+.st-key-mode_mob [data-testid="stMarkdownContainer"] { margin-bottom:0 !important; }
+.st-key-mode_mob [data-testid="stVerticalBlock"] { gap:.5rem; }
+.st-key-mode_m, .st-key-mode_m > div { width:100% !important; }
+.st-key-mode_m div[role="radiogroup"] { display:grid; grid-template-columns:1fr; gap:.45rem; width:100%; }
+.st-key-mode_m div[role="radiogroup"] label { margin:0; padding:.55rem .8rem; width:100%; box-sizing:border-box; border:1.5px solid #E4E6EA; border-radius:14px; background:#fff; align-items:flex-start; cursor:pointer; }
+.st-key-mode_m div[role="radiogroup"] label:has(input:checked) { border:2px solid #1F5FBF; background:#F3F7FE; }
+.st-key-mode_m label p { font-size:1.12rem; font-weight:700; }
+.st-key-mode_m [data-testid="stCaptionContainer"] p { font-size:.9rem; color:#4A505A; font-weight:400; }
+.foot a { color:inherit; }
 .foot { text-align:center; font-size:.72rem; color:#8A9099; margin-top:.3rem; }
 /* 출발·도착 입력 칸 (검색창) */
 .st-key-panel_in div[data-baseweb="input"] { min-height:3.1rem; background:#F6F7F9; border-radius:12px; }
@@ -428,7 +441,17 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
             f' .st-key-route_map_box iframe, .st-key-risk_map_box iframe {{ height: {MOBILE_MAP_VH}vh !important; }}'
             ' .st-key-risk_side { max-height: none; overflow: visible; }'
             ' .block-container, [data-testid="stMainBlockContainer"] { padding-left: .8rem !important; padding-right: .8rem !important; }'
+            # 위쪽 탭 3개를 한 줄에 (동그라미 숨기고 여백 줄임)
+            ' .st-key-page div[role="radiogroup"] { display: flex !important; flex-wrap: nowrap !important; width: 100%; box-sizing: border-box; }'
+            ' .st-key-page div[role="radiogroup"] label { flex: 1 1 0; justify-content: center; padding: .35rem .4rem !important; margin: 0; }'
+            ' .st-key-page label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none !important; }'
+            ' .st-key-page label p { font-size: 1rem !important; white-space: nowrap; }'
+            # 경로 종류: 왼쪽 패널 칸은 숨기고 지도 아래 칸을 보여 줌
+            ' .st-key-mode_desk { display: none !important; }'
+            ' .st-key-mode_mob { display: block !important; }'
             '}'
+            # PC에서는 지도 아래 경로 종류 칸 숨김
+            f'@media (min-width: {MOBILE_MAX_W + 1}px) {{ .st-key-mode_mob {{ display: none !important; }} }}'
             # 위험회피 강도 λ를 직접 정하는 중: 경로 종류 칸을 흐리게 (선택 표시도 없앰)
             + ('.st-key-mode { opacity:.4; }'
                '.st-key-mode div[role="radiogroup"] label:has(input:checked) '
@@ -572,7 +595,8 @@ for k, v in {'o': None, 'o_label': None, 'o_name': None, 'd': None, 'd_label': N
              'last_click': None, 'msg': None, 'fac_cat': None,
              'page': '경로 추천', 'show_risk': False,
              'lam_custom': False, 'lam_val': MODES['balance']['lam'],
-             'step': 0, 'gsel': 'safe', 'autoplay': False, 'step_t': 0.0, 'arrived_t': 0.0}.items():
+             'step': 0, 'gsel': 'safe', 'autoplay': False, 'step_t': 0.0, 'arrived_t': 0.0,
+             'mode': DEFAULT_MODE}.items():
     ss.setdefault(k, v)
 
 
@@ -656,7 +680,17 @@ def reset_all():
     set_place('d', None)
     ss.fac_cat = None
     ss.step, ss.autoplay, ss.arrived_t, ss.gsel = 0, False, 0.0, 'safe'
-    ss.pop('mode', None)                 # 경로 종류도 기본(균형 잡힌 길)으로
+    ss.mode = ss.mode_m = DEFAULT_MODE   # 경로 종류도 기본(균형 잡힌 길)으로 (PC·휴대폰 칸 둘 다)
+
+
+# 경로 종류 칸이 두 개(PC: 왼쪽 패널, 휴대폰: 지도 아래)라서 한쪽을 바꾸면 다른 쪽도 맞춤
+def on_mode_desk():
+    ss.mode_m = ss.mode
+
+
+def on_mode_mob():
+    ss.mode = ss.mode_m
+    ss.mode_full_rerun = True            # 지도 아래 칸은 화면 일부(fragment)라서, 경로를 다시 찾도록 전체를 다시 그림
 
 
 def open_cat(cat):
@@ -711,6 +745,8 @@ class FillFrame(MacroElement):
     _template = Template('''{% macro script(this, kwargs) %}
 (function() {
   var map = {{ this._parent.get_name() }}, b = {{ this.bounds }}, pad = {{ this.pad }};
+  // 휴대폰·태블릿: 한 손가락으로 지도를 끌지 않게 함 → 지도 위에서도 화면이 스크롤됨 (두 손가락 확대·축소, +/− 버튼, 누르기는 그대로)
+  try { if (L.Browser.mobile) map.dragging.disable(); } catch (e) {}
   function fit() {
     try {
       var h = window.innerHeight;
@@ -718,7 +754,9 @@ class FillFrame(MacroElement):
       var el = map.getContainer();
       while (el && el !== document.documentElement) { el.style.setProperty('height', h + 'px', 'important'); el = el.parentElement; }
       map.invalidateSize();
-      if (b) map.fitBounds(b, {padding: [pad, pad], maxZoom: 17});
+      var v = window.__miriroView;                  // 안내 중이면 지금 구간(StepView가 정함), 아니면 경로 전체
+      var bb = v ? v.b : b, pp = v ? v.pad : pad;
+      if (bb) map.fitBounds(bb, {padding: [pp, pp], maxZoom: 17});
     } catch (e) {}
   }
   window.__ansimFit = fit;
@@ -737,8 +775,53 @@ class FillFrame(MacroElement):
         self.pad = int(pad)
 
 
-def route_map(res, near, step=None, which='safe'):
-    """step: 지금 안내 중인 단계(dict) → 그 구간을 강조하고 지도를 그쪽으로 옮김
+class StepView(MacroElement):
+    """차례대로 안내: 지도를 새로 그리지 않고 보는 곳만 부드럽게 옮김 (st_folium feature_group_to_add로 전달)
+    bounds가 없으면(경로 없음) 아무것도 하지 않음"""
+    _template = Template('''{% macro script(this, kwargs) %}
+(function() {
+  var map = {{ this._parent._parent.get_name() }}, b = {{ this.bounds }}, pad = {{ this.pad }};
+  window.__miriroView = b ? {b: b, pad: pad} : null;
+  if (!b) return;
+  try {
+    if (map._loaded && map.getSize().y > 50) map.flyToBounds(b, {padding: [pad, pad], maxZoom: 17, duration: 0.8});
+    else map.fitBounds(b, {padding: [pad, pad], maxZoom: 17});
+  } catch (e) {}
+})();
+{% endmacro %}''')
+
+    def __init__(self, bounds=None, pad=30):
+        super().__init__()
+        self._name = 'StepView'
+        self.bounds = json.dumps(bounds) if bounds else 'null'
+        self.pad = int(pad)
+
+
+def _bounds(pts):
+    return [[min(a for a, _ in pts), min(b for _, b in pts)], [max(a for a, _ in pts), max(b for _, b in pts)]]
+
+
+def step_layer(res, step):
+    """지금 안내 구간(주황 선·현재 위치)과 지도가 볼 곳. 안내 단계가 바뀔 때 이 부분만 바뀜
+    → 지도 칸을 다시 불러오지 않아서 하얗게 깜빡이거나 확대·축소가 튀지 않음"""
+    fg = folium.FeatureGroup(name='지금 안내', control=False)
+    if res and 'error' not in res:
+        if step:
+            seg = [pt for i in step['links'] for pt in E.L.latlon.iat[i]]
+            folium.PolyLine(seg, color=NOW_COLOR, weight=14, opacity=0.9).add_to(fg)
+            folium.CircleMarker(seg[0], radius=9, color='white', weight=3, fill=True, fill_color='#111827',
+                                fill_opacity=1, tooltip='지금 여기').add_to(fg)
+            StepView(_bounds(seg), 70).add_to(fg)
+        else:
+            StepView(_bounds(res['plain'].coords + res['safe'].coords), 30).add_to(fg)
+    else:
+        StepView(None).add_to(fg)
+    return fg
+
+
+def route_map(res, near, which='safe'):
+    """안내 단계와 상관없이 같은 지도(경로·위험 구간·출발/도착)를 그림 → 단계가 바뀌어도 지도를 다시 불러오지 않음
+    지금 안내 구간은 step_layer에서 따로 그림
     which: 'plain'이면 가장 짧은 길을 파란 선(안내하는 길)으로, 안전경로를 점선으로 그림"""
     m = base_map()
     bounds, pad = None, (30, 30)
@@ -768,18 +851,7 @@ def route_map(res, near, step=None, which='safe'):
         folium.PolyLine(main.coords, color='white', weight=12, opacity=0.9).add_to(m)
         folium.PolyLine(main.coords, color=BLUE, weight=7, opacity=0.95,
                         tooltip='가까운 길' if near else ('가장 짧은 길' if plain_on else '안전경로 (추천)')).add_to(m)
-        if step:                                         # 지금 안내 중인 구간
-            seg = [pt for i in step['links'] for pt in E.L.latlon.iat[i]]
-            folium.PolyLine(seg, color=NOW_COLOR, weight=14, opacity=0.9).add_to(m)
-            folium.CircleMarker(seg[0], radius=9, color='white', weight=3, fill=True, fill_color='#111827',
-                                fill_opacity=1, tooltip='지금 여기').add_to(m)
-            pts = seg
-            pad = (70, 70)
-        else:
-            pts = p.coords + s.coords
-            pad = (30, 30)
-        bounds = [[min(a for a, _ in pts), min(b for _, b in pts)],
-                  [max(a for a, _ in pts), max(b for _, b in pts)]]
+        bounds = _bounds(p.coords + s.coords)            # 처음 볼 곳: 경로 전체 (안내 구간은 step_layer가 옮김)
         m.fit_bounds(bounds, padding=pad, max_zoom=17)
     for which, label, color in [('o', '출발', BLUE), ('d', '도착', '#C8342F')]:
         if ss[which] is not None:
@@ -1028,11 +1100,11 @@ def results_panel(res, near, steps):
 
 
 def input_panel():
-    """왼쪽: 어디로 가나요 → 어떤 길로 → 자주 가는 곳 → 설정"""
+    """왼쪽: 어디로 가나요 → 자주 가는 곳 → 어떤 길로(PC만) → 설정"""
     st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
     for w, title in [('o', '출발'), ('d', '도착')]:
         st.text_input(title, key=f'q_{w}', on_change=on_query, args=(w,),
-                      placeholder='장소·주소 입력 후 Enter (예: 청량리역)')
+                      placeholder='예: 청량리역 · 입력 후 Enter')
         res = ss[f'res_{w}']
         if res:                                          # 검색 결과가 여러 개: 목록에서 고르기
             key = f'pick_{w}_{ss.pick_ver}'
@@ -1044,12 +1116,6 @@ def input_panel():
     c1, c2 = st.columns(2)
     c1.button('바꾸기', icon=':material/swap_vert:', on_click=swap, key='b_swap', width='stretch')
     c2.button('처음부터', icon=':material/restart_alt:', on_click=reset_all, key='b_reset', width='stretch')
-
-    st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
-    keys = list(MODES)
-    mode = st.radio('경로 종류', keys, index=keys.index(DEFAULT_MODE), key='mode',
-                    label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
-                    captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
 
     st.markdown('<div class="p-sub">자주 가는 곳</div>', unsafe_allow_html=True)
     target = '도착지' if ss.d is None else '출발지'
@@ -1064,6 +1130,12 @@ def input_panel():
         opts = [f'[{cat}] {r.이름}' for r in sub.itertuples() if f'[{cat}] {r.이름}' in ITEM_BY_LABEL]
         st.selectbox(f'{cat} 고르기 → {target}로 정해져요', opts, index=None, key='fac_pick',
                      on_change=on_fac_pick, placeholder='이름을 눌러 고르세요', format_func=short)
+    with st.container(key='mode_desk'):                    # PC: 왼쪽 패널 안 (휴대폰에서는 숨기고 지도 아래 칸을 씀)
+        st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
+        keys = list(MODES)
+        mode = st.radio('경로 종류', keys, key='mode', on_change=on_mode_desk,
+                        label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
+                        captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
     with st.expander('연구용 설정', icon=':material/tune:'):
         st.checkbox('위험회피 강도 λ 직접 정하기', key='lam_custom')
         st.slider('위험회피 강도 λ', 0.0, 2.0, step=0.05, key='lam_val', disabled=not ss.lam_custom,
@@ -1073,6 +1145,8 @@ def input_panel():
 
 def route_view(lam, near):
     """가운데 지도 + 오른쪽 결과 (자동 재생·도착 안내 때 이 부분만 다시 그림)"""
+    if ss.pop('mode_full_rerun', False):                 # 휴대폰 경로 종류 칸을 바꿈 → 화면 전체를 다시 그림
+        st.rerun(scope='app')
     res = E.compare(ss.o, ss.d, lam) if (ss.o is not None and ss.d is not None) else None
     ok = res is not None and 'error' not in res
     route_key = (ss.o, ss.d, lam)
@@ -1092,7 +1166,8 @@ def route_view(lam, near):
     c_map, c_res = st.columns([1.6, 1], gap='medium')
     with c_map:
         with st.container(key='route_map_box'):        # 이 칸 안의 지도 높이를 창 높이에 맞춤 (CSS --map-h)
-            out = st_folium(route_map(res, near, steps[k - 1] if k else None, which), height=MAP_H,
+            out = st_folium(route_map(res, near, which), height=MAP_H,
+                            feature_group_to_add=step_layer(res if ok else None, steps[k - 1] if k else None),
                             use_container_width=True, returned_objects=['last_clicked'], key='map')
         if near:
             lg = (f'<span><i style="background:{BLUE}"></i>가까운 길</span>'
@@ -1112,6 +1187,14 @@ def route_view(lam, near):
         l1, l2 = st.columns([3, 1.25], vertical_alignment='center')
         l1.markdown(f'<div class="legend">{lg}</div>', unsafe_allow_html=True)
         l2.toggle('주변 위험 도로', key='show_risk')
+        with st.container(key='mode_mob'):              # 휴대폰: 지도 바로 아래 (PC에서는 숨김)
+            st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
+            keys = list(MODES)
+            if ss.get('mode_m') != ss.mode:
+                ss.mode_m = ss.mode
+            st.radio('경로 종류 (휴대폰)', keys, key='mode_m', on_change=on_mode_mob,
+                     label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
+                     captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
     with c_res:
         with st.container(border=False, key='panel_res'):      # 높이는 CSS(--panel-h)로: 지도 + 범례와 같게
             results_panel(res, near, steps)
@@ -1145,7 +1228,8 @@ def route_page():
         st.fragment(route_view, run_every=ss.timer_on)(lam, near)
     st.markdown(f'<div class="foot">연구용 프로토타입 · 실제 주행 안내용이 아닙니다 · '
                 + ('ITS 회전제한 반영' if E.banned else '회전제한 미반영')
-                + f' · 경로는 사고 위험과 거리로 찾고, 실시간 교통(서울시)은 도착 시간 계산에만 반영 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}</div>',
+                + f' · 경로는 사고 위험과 거리로 찾고, 실시간 교통(서울시)은 도착 시간 계산에만 반영 · λ = {lam:g} · 입력한 장소는 저장하지 않습니다 · {APP_VERSION}'
+                + f' · <a href="{GITHUB_URL}" target="_blank">github.com/yeji9479/ikungya_safe_route</a></div>',
                 unsafe_allow_html=True)
 
 
