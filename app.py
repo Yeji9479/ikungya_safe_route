@@ -31,7 +31,7 @@ SERVICE_NAME = '미리로'
 SERVICE_SUB = '고령운전자 위험회피 안전경로 추천 시스템'
 TEAM = '서울여대 데이터사이언스학과 · 아이쿵야'
 GITHUB_URL = 'https://github.com/yeji9479/ikungya_safe_route'   # 화면 맨 아래 안내 줄에 링크로 보여 줌
-APP_VERSION = 'v1.0.3'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응·배치 다듬기 + 사용법 안내 정리
+APP_VERSION = 'v1.0.4'                      # v1.0.0(저작권 등록 버전) + 휴대폰 화면 대응·배치 다듬기 + 사용법 안내 정리
 
 GPKG = 'data/links_service.gpkg'
 FACILITIES = 'data/facility_nodes.csv'
@@ -300,17 +300,6 @@ iframe[title="streamlit_folium.st_folium"] { border-radius:20px; }
 .mini { display:flex; justify-content:space-between; align-items:center; gap:.6rem; background:#F3F7FE; border-radius:14px; padding:.6rem .9rem; }
 .mini b { font-size:1.3rem; white-space:nowrap; } .mini span { font-size:.85rem; color:#3D434C; line-height:1.35; white-space:nowrap; }
 .st-key-mode, .st-key-mode > div { width:100% !important; }
-/* 휴대폰: 지도 아래 경로 종류 칸 (왼쪽 패널의 경로 종류와 같은 모양) */
-.st-key-mode_mob { background:#fff; border-radius:20px; padding:1rem 1.1rem !important; margin-top:.4rem; }
-.st-key-mode_mob .p-sub { margin:0 !important; line-height:1.4; }
-.st-key-mode_mob [data-testid="stMarkdownContainer"] { margin-bottom:0 !important; }
-.st-key-mode_mob [data-testid="stVerticalBlock"] { gap:.5rem; }
-.st-key-mode_m, .st-key-mode_m > div { width:100% !important; }
-.st-key-mode_m div[role="radiogroup"] { display:grid; grid-template-columns:1fr; gap:.45rem; width:100%; }
-.st-key-mode_m div[role="radiogroup"] label { margin:0; padding:.55rem .8rem; width:100%; box-sizing:border-box; border:1.5px solid #E4E6EA; border-radius:14px; background:#fff; align-items:flex-start; cursor:pointer; }
-.st-key-mode_m div[role="radiogroup"] label:has(input:checked) { border:2px solid #1F5FBF; background:#F3F7FE; }
-.st-key-mode_m label p { font-size:1.12rem; font-weight:700; }
-.st-key-mode_m [data-testid="stCaptionContainer"] p { font-size:.9rem; color:#4A505A; font-weight:400; }
 .foot a { color:inherit; }
 .g-note { margin-top:.75rem; padding-top:.65rem; border-top:1px solid #E4E6EA; font-size:.92rem; color:#4A505A; line-height:1.5; }
 /* 휴대폰 사용법 (입력 칸 위): 흰 패널 안이라 연한 파란 바탕 */
@@ -453,11 +442,12 @@ table.cmp { font-size:1.02rem; } table.cmp th { font-size:.9rem; color:#4A505A; 
             ' .st-key-page label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none !important; }'
             ' .st-key-page label p { font-size: 1rem !important; white-space: nowrap; }'
             # 경로 종류: 왼쪽 패널 칸은 숨기고 지도 아래 칸을 보여 줌
-            ' .st-key-mode_desk, .st-key-guide_desk { display: none !important; }'
-            ' .st-key-mode_mob { display: block !important; }'
+            ' .st-key-guide_desk { display: none !important; }'
+            # 경로를 아직 정하지 않아 결과 칸에 사용법만 있을 때: 빈 흰 칸이 남지 않게 칸째 숨김 (안내 문구가 있으면 보임)
+            ' .st-key-panel_res:has(.st-key-guide_desk):not(:has([data-testid="stAlert"])) { display: none !important; }'
             '}'
             # PC에서는 지도 아래 경로 종류 칸 숨김
-            f'@media (min-width: {MOBILE_MAX_W + 1}px) {{ .st-key-mode_mob, .st-key-guide_mob {{ display: none !important; }} }}'
+            f'@media (min-width: {MOBILE_MAX_W + 1}px) {{ .st-key-guide_mob {{ display: none !important; }} }}'
             # 위험회피 강도 λ를 직접 정하는 중: 경로 종류 칸을 흐리게 (선택 표시도 없앰)
             + ('.st-key-mode { opacity:.4; }'
                '.st-key-mode div[role="radiogroup"] label:has(input:checked) '
@@ -686,17 +676,7 @@ def reset_all():
     set_place('d', None)
     ss.fac_cat = None
     ss.step, ss.autoplay, ss.arrived_t, ss.gsel = 0, False, 0.0, 'safe'
-    ss.mode = ss.mode_m = DEFAULT_MODE   # 경로 종류도 기본(균형 잡힌 길)으로 (PC·휴대폰 칸 둘 다)
-
-
-# 경로 종류 칸이 두 개(PC: 왼쪽 패널, 휴대폰: 지도 아래)라서 한쪽을 바꾸면 다른 쪽도 맞춤
-def on_mode_desk():
-    ss.mode_m = ss.mode
-
-
-def on_mode_mob():
-    ss.mode = ss.mode_m
-    ss.mode_full_rerun = True            # 지도 아래 칸은 화면 일부(fragment)라서, 경로를 다시 찾도록 전체를 다시 그림
+    ss.mode = DEFAULT_MODE               # 경로 종류도 기본(균형 잡힌 길)으로
 
 
 def open_cat(cat):
@@ -1108,7 +1088,7 @@ def results_panel(res, near, steps):
 
 
 def input_panel():
-    """왼쪽: 어디로 가나요 → 자주 가는 곳 → 어떤 길로(PC만) → 설정"""
+    """왼쪽: 어디로 가나요 → 자주 가는 곳 → 어떤 길로 → 설정"""
     st.markdown('<div class="p-title">어디로 가시나요?</div>', unsafe_allow_html=True)
     if ss.o is None or ss.d is None:                       # 휴대폰: 사용법을 제목 바로 아래에 (출발·도착을 다 정하면 숨김, PC는 오른쪽 칸)
         start_panel('mob')
@@ -1139,10 +1119,10 @@ def input_panel():
         opts = [f'[{cat}] {r.이름}' for r in sub.itertuples() if f'[{cat}] {r.이름}' in ITEM_BY_LABEL]
         st.selectbox(f'{cat} 고르기 → {target}로 정해져요', opts, index=None, key='fac_pick',
                      on_change=on_fac_pick, placeholder='이름을 눌러 고르세요', format_func=short)
-    with st.container(key='mode_desk'):                    # PC: 왼쪽 패널 안 (휴대폰에서는 숨기고 지도 아래 칸을 씀)
+    with st.container(key='mode_box'):                     # 자주 가는 곳 다음, 지도 바로 위 (PC·휴대폰 같은 순서)
         st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
         keys = list(MODES)
-        mode = st.radio('경로 종류', keys, key='mode', on_change=on_mode_desk,
+        mode = st.radio('경로 종류', keys, key='mode',
                         label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
                         captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
     with st.expander('연구용 설정', icon=':material/tune:'):
@@ -1154,8 +1134,6 @@ def input_panel():
 
 def route_view(lam, near):
     """가운데 지도 + 오른쪽 결과 (자동 재생·도착 안내 때 이 부분만 다시 그림)"""
-    if ss.pop('mode_full_rerun', False):                 # 휴대폰 경로 종류 칸을 바꿈 → 화면 전체를 다시 그림
-        st.rerun(scope='app')
     res = E.compare(ss.o, ss.d, lam) if (ss.o is not None and ss.d is not None) else None
     ok = res is not None and 'error' not in res
     route_key = (ss.o, ss.d, lam)
@@ -1196,14 +1174,6 @@ def route_view(lam, near):
         l1, l2 = st.columns([3, 1.25], vertical_alignment='center')
         l1.markdown(f'<div class="legend">{lg}</div>', unsafe_allow_html=True)
         l2.toggle('주변 위험 도로', key='show_risk')
-        with st.container(key='mode_mob'):              # 휴대폰: 지도 바로 아래 (PC에서는 숨김)
-            st.markdown('<div class="p-sub">어떤 길로 가시겠어요?</div>', unsafe_allow_html=True)
-            keys = list(MODES)
-            if ss.get('mode_m') != ss.mode:
-                ss.mode_m = ss.mode
-            st.radio('경로 종류 (휴대폰)', keys, key='mode_m', on_change=on_mode_mob,
-                     label_visibility='collapsed', format_func=lambda k: MODES[k]['label'],
-                     captions=[MODES[k]['desc'] for k in keys], disabled=ss.lam_custom)
     with c_res:
         with st.container(border=False, key='panel_res'):      # 높이는 CSS(--panel-h)로: 지도 + 범례와 같게
             results_panel(res, near, steps)
